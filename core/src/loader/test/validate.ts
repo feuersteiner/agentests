@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import { AgentTestSchema } from '../types.ts';
 import type { AgentTestDefinition } from '../types.ts';
 import { describeIssues } from '../helpers/issues.ts';
@@ -17,11 +18,30 @@ export const validateTest = (value: unknown): AgentTestDefinition => {
 			`version: ${version} is newer than this package supports (${LATEST_VERSION}); upgrade agentests`
 		);
 	const result = AgentTestSchema.safeParse(value);
-	if (!result.success) throw new Error(describeIssues(result.error.issues).join('\n'));
+	if (!result.success) throw new Error(schemaProblems(result.error.issues).join('\n'));
 	const problems = testProblems(result.data);
 	if (problems.length) throw new Error(problems.join('\n'));
 	return result.data;
 };
+
+/** Assertion fields agentests no longer reads: the statement they held is now the assertion's `description`. */
+const REMOVED_FIELDS = ['decide', 'reason'];
+
+/** Schema problems as `path: message` lines; a removed assertion field says where its statement goes instead of `Unknown field`. */
+const schemaProblems = (issues: z.core.$ZodIssue[]): string[] =>
+	issues.flatMap((issue) => {
+		if (issue.code !== 'unrecognized_keys' || issue.path.length !== 2 || issue.path[0] !== 'assert')
+			return describeIssues([issue]);
+		const removed = issue.keys.filter((key) => REMOVED_FIELDS.includes(key));
+		const unknown = issue.keys.filter((key) => !REMOVED_FIELDS.includes(key));
+		return [
+			...removed.map(
+				(key) =>
+					`${[...issue.path, key].join('.')}: No longer supported; write its statement as the assertion's \`description\``
+			),
+			...(unknown.length ? describeIssues([{ ...issue, keys: unknown }]) : [])
+		];
+	});
 
 /** Problems the schema cannot express: duplicate assertion ids, invalid regexes, leading `!` globs. */
 const testProblems = (test: AgentTestDefinition): string[] => {

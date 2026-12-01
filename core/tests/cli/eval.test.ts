@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { runCli } from '../helpers/cli.ts';
-import { ENV, configFile, testFolder, toYaml, validTest } from '../helpers/fixtures.ts';
+import { inDecisionServer } from '../helpers/decisions.ts';
+import {
+	ENV,
+	configFile,
+	testFolder,
+	toYaml,
+	validConfig,
+	validTest
+} from '../helpers/fixtures.ts';
 import { git } from '../helpers/git.ts';
 import { inTempDir } from '../helpers/temp.ts';
 
@@ -21,13 +29,19 @@ const MATCHING = {
 	empty: { expect: 'skip' as const, files: { 'README.md': 'TODO\n' } }
 };
 
+/** The config with the decision model at `url`. */
+const configAt = (url: string): Record<string, string> =>
+	configFile({ decision: { ...validConfig().decision, url } });
+
 describe('agentests eval', () => {
 	test('exits 0 and ends with the count line when every eval matches', async () => {
-		await inTempDir({ ...configFile(), ...testFolder(validTest(), MATCHING) }, (dir) => {
-			const result = runCli(['eval'], { cwd: dir, env: KEYS });
-			expect(result.exitCode).toBe(0);
-			expect(result.lines.at(-1)).toBe('3 of 3 eval(s) match.');
-		});
+		await inDecisionServer(0, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(validTest(), MATCHING) }, (dir) => {
+				const result = runCli(['eval'], { cwd: dir, env: KEYS });
+				expect(result.exitCode).toBe(0);
+				expect(result.lines.at(-1)).toBe('3 of 3 eval(s) match.');
+			})
+		);
 	});
 
 	test('exits 1 and prints each mismatching eval, then the count line', async () => {
@@ -36,15 +50,17 @@ describe('agentests eval', () => {
 			dirty: { expect: 'pass' as const, files: { 'src/a.ts': '// TODO\n' } },
 			empty: { expect: 'fail' as const, files: { 'README.md': 'TODO\n' } }
 		};
-		await inTempDir({ ...configFile(), ...testFolder(validTest(), evals) }, (dir) => {
-			const result = runCli(['eval'], { cwd: dir, env: KEYS });
-			expect(result.exitCode).toBe(1);
-			expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
-				'no-todo/dirty  expected pass, got fail',
-				'no-todo/empty  expected fail, got skip'
-			]);
-			expect(result.lines.at(-1)).toBe('1 of 3 eval(s) match.');
-		});
+		await inDecisionServer(0, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(validTest(), evals) }, (dir) => {
+				const result = runCli(['eval'], { cwd: dir, env: KEYS });
+				expect(result.exitCode).toBe(1);
+				expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
+					'no-todo/dirty  expected pass, got fail',
+					'no-todo/empty  expected fail, got skip'
+				]);
+				expect(result.lines.at(-1)).toBe('1 of 3 eval(s) match.');
+			})
+		);
 	});
 
 	test('runs only the Test named by the id', async () => {
@@ -124,11 +140,13 @@ describe('agentests eval', () => {
 	);
 
 	test('works outside a Git repository', async () => {
-		await inTempDir({ ...configFile(), ...testFolder(validTest(), MATCHING) }, (dir) => {
-			expect(() => git(dir, 'rev-parse', '--git-dir')).toThrow();
-			const result = runCli(['eval'], { cwd: dir, env: KEYS });
-			expect(result.exitCode).toBe(0);
-			expect(result.lines.at(-1)).toBe('3 of 3 eval(s) match.');
-		});
+		await inDecisionServer(0, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(validTest(), MATCHING) }, (dir) => {
+				expect(() => git(dir, 'rev-parse', '--git-dir')).toThrow();
+				const result = runCli(['eval'], { cwd: dir, env: KEYS });
+				expect(result.exitCode).toBe(0);
+				expect(result.lines.at(-1)).toBe('3 of 3 eval(s) match.');
+			})
+		);
 	});
 });

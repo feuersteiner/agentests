@@ -20,7 +20,7 @@ interface EvalRun {
 	calls: EngineCall[];
 }
 
-/** Runs the Test on an eval folder holding `files`, with real scope, select, and assert orchestrators and stub engines: glob and grep real, decide and reason rejecting. */
+/** Runs the Test on an eval folder holding `files`, with real scope, select, and assert orchestrators and stub engines: glob and grep real, decide failing every source it judges, reason rejecting. */
 const runEval = async (
 	files: Record<string, string>,
 	{
@@ -31,7 +31,7 @@ const runEval = async (
 ): Promise<EvalRun> => {
 	const glob = createGlobEngine();
 	const grep = createGrepEngine();
-	const { engines, calls } = stubEngines({ glob, grep });
+	const { engines, calls } = stubEngines({ glob, grep, decide: () => 0 });
 	const config = validConfig();
 	const orchestrator = new EvalOrchestrator(
 		new ScopeOrchestrator(ignore),

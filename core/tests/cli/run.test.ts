@@ -4,7 +4,8 @@ import { dirname } from 'node:path';
 import type { AgentTestEnv } from '../../src/engines/types.ts';
 import type { AgentTestDefinition } from '../../src/loader/types.ts';
 import { runCli } from '../helpers/cli.ts';
-import { configFile, ENV, testFolder, validTest } from '../helpers/fixtures.ts';
+import { inDecisionServer } from '../helpers/decisions.ts';
+import { configFile, ENV, testFolder, validConfig, validTest } from '../helpers/fixtures.ts';
 import { commitAll, git, inTempRepo } from '../helpers/git.ts';
 import { inTempDir, writeFiles } from '../helpers/temp.ts';
 
@@ -28,7 +29,7 @@ const noTodo = validTest({
 	assert: [{ id: 'todo-free', description: 'No TODO.', error: 'Remove the TODO.', grep: 'TODO' }]
 });
 
-/** `no-fixme`, a second glob and grep only Test. */
+/** `no-fixme`, a second Test. */
 const noFixme: AgentTestDefinition = validTest({
 	id: 'no-fixme',
 	title: 'No FIXME',
@@ -37,8 +38,19 @@ const noFixme: AgentTestDefinition = validTest({
 	]
 });
 
-/** The config and both Tests. */
-const setup = { ...configFile(), ...testFolder(noTodo), ...testFolder(noFixme) };
+/** The config and both Tests; the decision model at `url`, unreachable by default. */
+const toSetup = (url = validConfig().decision.url): Record<string, string> => ({
+	...configFile({ decision: { ...validConfig().decision, url } }),
+	...testFolder(noTodo),
+	...testFolder(noFixme)
+});
+
+/** The setup for the runs that stop before the decision model. */
+const setup = toSetup();
+
+/** Runs with the setup's decision model failing every source that reaches it. */
+const withFailingModel = <T>(run: (setup: Record<string, string>) => T | Promise<T>): Promise<T> =>
+	inDecisionServer(0, (url) => run(toSetup(url)));
 
 /** The finding line `no-todo` reports for `path`. */
 const todoLine = (path: string): string => `${path}  no-todo/todo-free  Remove the TODO.`;
@@ -56,26 +68,30 @@ describe('agentests run', () => {
 	});
 
 	test('exits 1 with one `path  test/assertion  error` line per finding', async () => {
-		const files = {
-			...setup,
-			'src/a.ts': '// TODO: a\n',
-			'src/b.ts': '// TODO and FIXME\n',
-			'src/clean.ts': 'export const c = 3;\n'
-		};
-		await inTempRepo(files, (dir) => {
-			const result = runCli(['run'], { cwd: dir, env });
-			expect(result.exitCode).toBe(1);
-			expect(findingLines(result.lines).sort()).toEqual(
-				[todoLine('src/a.ts'), todoLine('src/b.ts'), fixmeLine('src/b.ts')].sort()
-			);
+		await withFailingModel(async (setup) => {
+			const files = {
+				...setup,
+				'src/a.ts': '// TODO: a\n',
+				'src/b.ts': '// TODO and FIXME\n',
+				'src/clean.ts': 'export const c = 3;\n'
+			};
+			await inTempRepo(files, (dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(findingLines(result.lines).sort()).toEqual(
+					[todoLine('src/a.ts'), todoLine('src/b.ts'), fixmeLine('src/b.ts')].sort()
+				);
+			});
 		});
 	});
 
 	test('run <id> runs only the Test with that id', async () => {
-		await inTempRepo({ ...setup, 'src/a.ts': '// TODO and FIXME\n' }, (dir) => {
-			const result = runCli(['run', 'no-fixme'], { cwd: dir, env });
-			expect(result.exitCode).toBe(1);
-			expect(findingLines(result.lines)).toEqual([fixmeLine('src/a.ts')]);
+		await withFailingModel(async (setup) => {
+			await inTempRepo({ ...setup, 'src/a.ts': '// TODO and FIXME\n' }, (dir) => {
+				const result = runCli(['run', 'no-fixme'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(findingLines(result.lines)).toEqual([fixmeLine('src/a.ts')]);
+			});
 		});
 	});
 
@@ -89,38 +105,44 @@ describe('agentests run', () => {
 	});
 
 	test('--changed limits the files to uncommitted ones', async () => {
-		const files = { ...setup, 'src/committed.ts': '// TODO\n', 'src/edited.ts': 'ok\n' };
-		await inTempRepo(files, (dir) => {
-			writeFiles(dir, { 'src/edited.ts': '// TODO\n', 'src/new.ts': '// TODO\n' });
-			const result = runCli(['run', '--changed'], { cwd: dir, env });
-			expect(result.exitCode).toBe(1);
-			expect(findingLines(result.lines)).toEqual([
-				todoLine('src/edited.ts'),
-				todoLine('src/new.ts')
-			]);
+		await withFailingModel(async (setup) => {
+			const files = { ...setup, 'src/committed.ts': '// TODO\n', 'src/edited.ts': 'ok\n' };
+			await inTempRepo(files, (dir) => {
+				writeFiles(dir, { 'src/edited.ts': '// TODO\n', 'src/new.ts': '// TODO\n' });
+				const result = runCli(['run', '--changed'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(findingLines(result.lines)).toEqual([
+					todoLine('src/edited.ts'),
+					todoLine('src/new.ts')
+				]);
+			});
 		});
 	});
 
 	test('--staged limits the files to staged ones', async () => {
-		const files = { ...setup, 'src/committed.ts': '// TODO\n', 'src/unstaged.ts': 'ok\n' };
-		await inTempRepo(files, (dir) => {
-			writeFiles(dir, { 'src/staged.ts': '// TODO\n', 'src/unstaged.ts': '// TODO\n' });
-			git(dir, 'add', 'src/staged.ts');
-			const result = runCli(['run', '--staged'], { cwd: dir, env });
-			expect(result.exitCode).toBe(1);
-			expect(findingLines(result.lines)).toEqual([todoLine('src/staged.ts')]);
+		await withFailingModel(async (setup) => {
+			const files = { ...setup, 'src/committed.ts': '// TODO\n', 'src/unstaged.ts': 'ok\n' };
+			await inTempRepo(files, (dir) => {
+				writeFiles(dir, { 'src/staged.ts': '// TODO\n', 'src/unstaged.ts': '// TODO\n' });
+				git(dir, 'add', 'src/staged.ts');
+				const result = runCli(['run', '--staged'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(findingLines(result.lines)).toEqual([todoLine('src/staged.ts')]);
+			});
 		});
 	});
 
 	test('--base <ref> limits the files to those changed since the ref', async () => {
-		await inTempRepo({ ...setup, 'src/old.ts': '// TODO\n' }, (dir) => {
-			git(dir, 'switch', '--quiet', '--create', 'feature');
-			writeFiles(dir, { 'src/feature.ts': '// TODO\n' });
-			commitAll(dir, 'feature work');
-			writeFiles(dir, { 'src/uncommitted.ts': '// TODO\n' });
-			const result = runCli(['run', '--base', 'main'], { cwd: dir, env });
-			expect(result.exitCode).toBe(1);
-			expect(findingLines(result.lines)).toEqual([todoLine('src/feature.ts')]);
+		await withFailingModel(async (setup) => {
+			await inTempRepo({ ...setup, 'src/old.ts': '// TODO\n' }, (dir) => {
+				git(dir, 'switch', '--quiet', '--create', 'feature');
+				writeFiles(dir, { 'src/feature.ts': '// TODO\n' });
+				commitAll(dir, 'feature work');
+				writeFiles(dir, { 'src/uncommitted.ts': '// TODO\n' });
+				const result = runCli(['run', '--base', 'main'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(findingLines(result.lines)).toEqual([todoLine('src/feature.ts')]);
+			});
 		});
 	});
 
@@ -170,13 +192,15 @@ describe('agentests run', () => {
 	});
 
 	test('findings go to stdout and errors to stderr', async () => {
-		await inTempRepo({ ...setup, 'src/a.ts': '// TODO\n' }, (dir) => {
-			const found = runCli(['run', 'no-todo'], { cwd: dir, env });
-			expect(found.stdout).toContain(`${todoLine('src/a.ts')}\n`);
-			expect(found.stderr).toBe('');
-			const failed = runCli(['run', 'no-such-test'], { cwd: dir, env });
-			expect(failed.stderr).toStartWith('Error: ');
-			expect(failed.stdout).not.toContain('Error:');
+		await withFailingModel(async (setup) => {
+			await inTempRepo({ ...setup, 'src/a.ts': '// TODO\n' }, (dir) => {
+				const found = runCli(['run', 'no-todo'], { cwd: dir, env });
+				expect(found.stdout).toContain(`${todoLine('src/a.ts')}\n`);
+				expect(found.stderr).toBe('');
+				const failed = runCli(['run', 'no-such-test'], { cwd: dir, env });
+				expect(failed.stderr).toStartWith('Error: ');
+				expect(failed.stdout).not.toContain('Error:');
+			});
 		});
 	});
 });

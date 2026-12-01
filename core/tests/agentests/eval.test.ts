@@ -26,19 +26,21 @@ const noFixme = validTest({
 	]
 });
 
-const SELECT_QUESTION = 'Is it a service?';
-const ASSERT_QUESTION = 'Does it log its errors?';
+/** A decide stub failing every source that reaches it, as grep-matched sources do. */
+const FAILING = { decide: async () => 0 };
 
-/** A Test that selects and asserts with decide only. */
+const SELECT_QUESTION = 'Is it a service?';
+const ASSERT_STATEMENT = 'The service logs its errors.';
+
+/** A Test that selects with decide only and asserts without grep, so decide alone judges it. */
 const decideTest = validTest({
 	id: 'logs-errors',
 	select: { glob: 'src/**/*.ts', decide: SELECT_QUESTION },
 	assert: [
 		{
 			id: 'logs-errors',
-			description: 'The service logs its errors.',
-			error: 'Log the error.',
-			decide: ASSERT_QUESTION
+			description: ASSERT_STATEMENT,
+			error: 'Log the error.'
 		}
 	]
 });
@@ -54,7 +56,7 @@ describe('Agentests.eval', () => {
 			...testFolder(noFixme, { empty: { expect: 'skip', files: { 'docs/a.md': 'FIXME' } } })
 		};
 		await inTempDir(files, async () => {
-			const results = await new StubAgentests(validConfig()).eval();
+			const results = await new StubAgentests(validConfig(), FAILING).eval();
 			const byTest = Object.fromEntries(results.map((result) => [result.test.id, result]));
 			expect(results).toHaveLength(2);
 			expect(byTest['no-todo']!.test).toEqual(validTest());
@@ -142,7 +144,7 @@ describe('Agentests.eval', () => {
 		});
 		await inTempDir(files, async (dir) => {
 			expect(existsSync(join(dir, '.git'))).toBe(false);
-			const [result] = await new StubAgentests(validConfig()).eval();
+			const [result] = await new StubAgentests(validConfig(), FAILING).eval();
 			expect(result!.evals.map(summarize)[0]!.actual).toBe('fail');
 		});
 	});

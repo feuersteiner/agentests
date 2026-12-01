@@ -6,6 +6,5 @@ select:
   glob: 'src/**/*.svelte'
 assert:
   - id: french-only
-    description: User-facing text is in French.
+    description: 'All text shown to an end user in this component, including labels, placeholders, and titles, is written in French.'
     error: Translate the user-facing text into French.
-    decide: 'All text shown to an end user in this component, including labels, placeholders, and titles, is written in French.'

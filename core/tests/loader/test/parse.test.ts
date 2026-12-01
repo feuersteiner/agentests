@@ -15,10 +15,9 @@ assert:
   - id: no-todo
     description: The file holds no TODO.
     error: Remove the TODO.
-    grep: TODO
-    decide:
-      - Does the file hold a TODO?
-    reason: Does the file leave work unfinished?
+    grep:
+      - TODO
+      - FIXME
 `;
 
 /** The lines of the error parseTest throws for the text, sorted; empty when it parses. */
@@ -48,9 +47,7 @@ describe('parseTest', () => {
 					id: 'no-todo',
 					description: 'The file holds no TODO.',
 					error: 'Remove the TODO.',
-					grep: 'TODO',
-					decide: ['Does the file hold a TODO?'],
-					reason: 'Does the file leave work unfinished?'
+					grep: ['TODO', 'FIXME']
 				}
 			]
 		});

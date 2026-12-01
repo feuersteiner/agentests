@@ -59,7 +59,8 @@ name the Test and write this file.
 
 Ask your coding agent to run `npx agentests compile brand-voice` and follow the prompt. `compile`
 calls no model: it prints a prompt, and your agent does the work. One fuzzy rule becomes three
-clear questions in `test.yaml`, the part that runs, each behind a local text check:
+clear questions in `test.yaml`, the part that runs. Each assertion's `description` is the question
+the model judges, behind a local text check, its `grep`:
 
 ```yaml
 version: 1
@@ -70,20 +71,17 @@ select:
   glob: ['content/**/*.md', 'emails/**/*.md']
 assert:
   - id: no-hype
-    description: No hype.
+    description: The text makes no superlative claim about the product.
     error: Say what it does in plain words.
     grep: '[Rr]evolutionary|[Ww]orld-class|[Gg]ame-chang|[Cc]utting-edge|[Bb]est-in-class'
-    decide: 'The text makes no superlative claim about the product.'
   - id: no-guarantees
-    description: No promise of a result.
+    description: The text makes no promise of a result.
     error: Describe the typical result, or link the terms.
     grep: '[Gg]uarantee|100%|[Rr]isk-free'
-    decide: 'The text makes no promise of a result.'
   - id: no-blame
-    description: Never blame the reader.
+    description: The text does not say the reader made a mistake.
     error: Say what happened and what to do next.
     grep: '[Yy]ou (entered|failed|forgot)|[Yy]our (mistake|error|fault)'
-    decide: 'The text does not say the reader made a mistake.'
 ```
 
 Your agent also writes evals: tiny repositories, each with files at their real paths and the
@@ -165,12 +163,13 @@ Run each command as `npx agentests <command>`; an `[id]` names one Test, without
 A finding prints as `<path>  <test>/<assertion>  <error>`. Exit codes: `0` clean, `1` findings or
 an eval mismatch, `2` a setup error such as a missing key, no Tests, or an invalid file.
 
-`agentests.config.yaml` names the `decision` model, for `decide`, and the `reasoning` model, for
-`reason`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key, never the key
-itself. It also sets the `select` and `assert` thresholds and `ignore` globs. Providers: OpenAI for
-both (`OPENAI_API_KEY`), Jev by typesafe.ai for decisions (`TYPESAFE_AI_API_KEY`), Anthropic for
-reasoning (`ANTHROPIC_API_KEY`). The CLI loads `.env` without overriding variables already set;
-`run` and `eval` need the keys the config names, even for a Test that uses only `glob` and `grep`.
+`agentests.config.yaml` names the `decision` model, which judges each assertion's `description`
+and a `select` `decide`, and the `reasoning` model, each by `api`, `url`, `model` and `apiKeyEnv`,
+the variable that holds the key, never the key itself. It also sets the `select` and `assert`
+thresholds and `ignore` globs. Providers: OpenAI for both (`OPENAI_API_KEY`), Jev by typesafe.ai
+for decisions (`TYPESAFE_AI_API_KEY`), Anthropic for reasoning (`ANTHROPIC_API_KEY`). The CLI
+loads `.env` without overriding variables already set; `run` and `eval` need the keys the config
+names.
 
 ### Library
 

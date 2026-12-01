@@ -7,6 +7,5 @@ select:
   grep: '/\*\*'
 assert:
   - id: doc-matches-code
-    description: Each documented function behaves as its doc comment states.
+    description: 'Every function with a /** */ doc comment does what that comment states: the return values, thrown errors, parameter defaults, and bounds the comment claims all match the implementation.'
     error: Make the function do what its doc comment says, or correct the comment to describe what the function does.
-    reason: 'Every function with a /** */ doc comment does what that comment states: the return values, thrown errors, parameter defaults, and bounds the comment claims all match the implementation.'

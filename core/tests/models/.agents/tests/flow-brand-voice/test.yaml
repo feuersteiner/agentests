@@ -6,17 +6,14 @@ select:
   glob: ['content/**/*.md', 'emails/**/*.md']
 assert:
   - id: no-hype
-    description: No hype.
+    description: 'The text makes no superlative claim about the product.'
     error: Say what it does in plain words.
     grep: '[Rr]evolutionary|[Ww]orld-class|[Gg]ame-chang|[Cc]utting-edge|[Bb]est-in-class'
-    decide: 'The text makes no superlative claim about the product.'
   - id: no-guarantees
-    description: No promise of a result.
+    description: 'The text makes no promise of a result.'
     error: Describe the typical result, or link the terms.
     grep: '[Gg]uarantee|100%|[Rr]isk-free'
-    decide: 'The text makes no promise of a result.'
   - id: no-blame
-    description: Never blame the reader.
+    description: 'The text does not say the reader made a mistake.'
     error: Say what happened and what to do next.
     grep: '[Yy]ou (entered|failed|forgot)|[Yy]our (mistake|error|fault)'
-    decide: 'The text does not say the reader made a mistake.'

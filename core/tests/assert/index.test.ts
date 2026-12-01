@@ -8,7 +8,7 @@ import type { AgentTestEngines } from '../../src/engines/types.ts';
 
 const THRESHOLD = 0.7;
 
-/** An assertion with the given stages. */
+/** An assertion with the given fields; without grep, decide alone judges it. */
 const toAssertion = (overrides: Partial<AgentTestAssertion> = {}): AgentTestAssertion => ({
 	id: 'check',
 	description: 'The file passes the check.',
@@ -27,10 +27,9 @@ const toPairs = (findings: AgentTestFinding[]): string[][] =>
 const source = new InMemorySource('src/a.ts', 'const a = 1; // TODO');
 
 describe('AssertOrchestrator.run', () => {
-	test('a source failing every stage present gives one finding', async () => {
-		const { engines } = stubEngines({ grep: () => 1, decide: () => 0, reason: () => 0 });
-		const assertion = toAssertion({ grep: 'TODO', decide: 'Is it done?', reason: 'Is it done?' });
-		const findings = await toOrchestrator(engines).run([assertion], [source]);
+	test('a source failing grep, then decide, gives one finding', async () => {
+		const { engines } = stubEngines({ grep: () => 1, decide: () => 0 });
+		const findings = await toOrchestrator(engines).run([toAssertion({ grep: 'TODO' })], [source]);
 		expect(toPairs(findings)).toEqual([['src/a.ts', 'check']]);
 	});
 
@@ -39,77 +38,57 @@ describe('AssertOrchestrator.run', () => {
 		[1, 1],
 		[3, 1]
 	])(
-		'grep scoring %p gives %p finding(s): it fails on at least one match',
+		'grep scoring %p gives %p finding(s) when decide fails: it reaches decide on at least one match',
 		async (score, count) => {
-			const { engines } = stubEngines({ grep: () => score });
+			const { engines } = stubEngines({ grep: () => score, decide: () => 0 });
 			const findings = await toOrchestrator(engines).run([toAssertion({ grep: 'TODO' })], [source]);
 			expect(findings).toHaveLength(count);
 		}
 	);
 
-	describe.each(['decide', 'reason'] as const)('%s', (stage) => {
-		test.each([
-			[0, 1],
-			[0.69, 1],
-			[THRESHOLD, 0],
-			[1, 0]
-		])(
-			'scoring %p gives %p finding(s): it fails strictly below the threshold',
-			async (score, count) => {
-				const { engines } = stubEngines({ [stage]: () => score });
-				const assertion = toAssertion({ [stage]: 'Is it done?' });
-				const findings = await toOrchestrator(engines).run([assertion], [source]);
-				expect(findings).toHaveLength(count);
-			}
-		);
-	});
-
-	test.each<[string, number, number, number, EngineCall['engine'][]]>([
-		['grep clears', 0, 0, 0, ['grep']],
-		['decide clears', 1, 1, 0, ['grep', 'decide']],
-		['reason clears', 1, 0, 1, ['grep', 'decide', 'reason']],
-		['nothing clears', 1, 0, 0, ['grep', 'decide', 'reason']]
+	test.each([
+		[0, 1],
+		[0.69, 1],
+		[THRESHOLD, 0],
+		[1, 0]
 	])(
-		'stages run grep, decide, reason and stop at the first that clears: %s',
-		async (_, grep, decide, reason, called) => {
-			const { engines, calls } = stubEngines({
-				grep: () => grep,
-				decide: () => decide,
-				reason: () => reason
-			});
-			const assertion = toAssertion({
-				grep: 'TODO',
-				decide: 'Is it done?',
-				reason: 'Is it right?'
-			});
-			await toOrchestrator(engines).run([assertion], [source]);
+		'decide scoring %p gives %p finding(s): it fails strictly below the threshold',
+		async (score, count) => {
+			const { engines } = stubEngines({ decide: () => score });
+			const findings = await toOrchestrator(engines).run([toAssertion()], [source]);
+			expect(findings).toHaveLength(count);
+		}
+	);
+
+	test.each<[string, number, number, EngineCall['engine'][]]>([
+		['grep clears', 0, 0, ['grep']],
+		['decide clears', 1, 1, ['grep', 'decide']],
+		['nothing clears', 1, 0, ['grep', 'decide']]
+	])(
+		'grep runs before decide, and a source grep clears never reaches decide: %s',
+		async (_, grep, decide, called) => {
+			const { engines, calls } = stubEngines({ grep: () => grep, decide: () => decide });
+			await toOrchestrator(engines).run([toAssertion({ grep: 'TODO' })], [source]);
 			expect(calls.map(({ engine }) => engine)).toEqual(called);
 		}
 	);
 
-	test('each stage receives the source content and its own criteria', async () => {
-		const { engines, calls } = stubEngines({ grep: () => 1, decide: () => 0, reason: () => 0 });
-		const assertion = toAssertion({ grep: 'TODO', decide: 'Is it done?', reason: ['A', 'B'] });
+	test('grep receives the content and its pattern, decide the content and the description', async () => {
+		const { engines, calls } = stubEngines({ grep: () => 1, decide: () => 0 });
+		const assertion = toAssertion({ grep: ['TODO', 'FIXME'] });
 		await toOrchestrator(engines).run([assertion], [source]);
 		expect(calls).toEqual([
-			{ engine: 'grep', input: source.open(), criteria: 'TODO' },
-			{ engine: 'decide', input: source.open(), criteria: 'Is it done?' },
-			{ engine: 'reason', input: source.open(), criteria: ['A', 'B'] }
+			{ engine: 'grep', input: source.open(), criteria: ['TODO', 'FIXME'] },
+			{ engine: 'decide', input: source.open(), criteria: 'The file passes the check.' }
 		]);
 	});
 
-	test.each(['grep', 'decide', 'reason'] as const)(
-		'an assertion with only %s calls that engine alone and fails on it',
-		async (stage) => {
-			const { engines, calls } = stubEngines({ [stage]: () => (stage === 'grep' ? 1 : 0) });
-			const findings = await toOrchestrator(engines).run(
-				[toAssertion({ [stage]: 'TODO' })],
-				[source]
-			);
-			expect(calls.map(({ engine }) => engine)).toEqual([stage]);
-			expect(findings).toHaveLength(1);
-		}
-	);
+	test('an assertion without grep calls decide alone, never reason', async () => {
+		const { engines, calls } = stubEngines({ decide: () => 0 });
+		const findings = await toOrchestrator(engines).run([toAssertion()], [source]);
+		expect(calls.map(({ engine }) => engine)).toEqual(['decide']);
+		expect(findings).toHaveLength(1);
+	});
 
 	test('several assertions on several sources give findings ordered by source, then assertion', async () => {
 		const sources = [
@@ -122,6 +101,7 @@ describe('AssertOrchestrator.run', () => {
 			toAssertion({ id: 'no-fixme', grep: 'FIXME' })
 		];
 		const { engines } = stubEngines({
+			decide: () => 0,
 			grep: async (input, criteria) => {
 				// Later sources finish first, so the order cannot come from completion.
 				await Bun.sleep(input === 'TODO FIXME' ? 10 : 0);
@@ -138,7 +118,7 @@ describe('AssertOrchestrator.run', () => {
 	});
 
 	test('each finding carries the source and the assertion it failed', async () => {
-		const { engines } = stubEngines({ grep: () => 1 });
+		const { engines } = stubEngines({ grep: () => 1, decide: () => 0 });
 		const assertion = toAssertion({ grep: 'TODO' });
 		const [finding] = await toOrchestrator(engines).run([assertion], [source]);
 		expect(finding?.source).toBe(source);
@@ -146,7 +126,7 @@ describe('AssertOrchestrator.run', () => {
 	});
 
 	test('an empty source list gives no findings and calls no engine', async () => {
-		const { engines, calls } = stubEngines({ grep: () => 1 });
+		const { engines, calls } = stubEngines({ grep: () => 1, decide: () => 0 });
 		const findings = await toOrchestrator(engines).run([toAssertion({ grep: 'TODO' })], []);
 		expect(findings).toEqual([]);
 		expect(calls).toEqual([]);

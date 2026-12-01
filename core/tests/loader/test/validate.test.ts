@@ -113,16 +113,36 @@ describe('validateTest', () => {
 	});
 
 	test.each([
-		['grep', { grep: 'TODO' }],
-		['decide', { grep: undefined, decide: 'Is there a TODO?' }],
-		['reason', { grep: undefined, reason: 'Is work left unfinished?' }]
-	])('an assertion with only %s is accepted', (_name, fields) => {
+		['with grep', { grep: 'TODO' }],
+		['without grep', { grep: undefined }]
+	])('an assertion %s is accepted: its description is what the model judges', (_name, fields) => {
 		expect(problemsOf(withAssertion(fields))).toEqual([]);
 	});
 
-	test('an assertion without grep, decide, or reason is rejected', () => {
-		expect(problemsOf(withAssertion({ grep: undefined }))).toEqual([
-			'assert.0: Requires grep, decide, or reason'
+	const REMOVED = "No longer supported; write its statement as the assertion's `description`";
+
+	test.each(['decide', 'reason'])(
+		'%s on an assertion is rejected, pointing to the description',
+		(field) => {
+			expect(problemsOf(withAssertion({ [field]: 'Is there a TODO?' }))).toEqual([
+				`assert.0.${field}: ${REMOVED}`
+			]);
+		}
+	);
+
+	test('decide and reason beside an unknown field on an assertion are each reported', () => {
+		const value = withAssertion({ decide: 'Done?', reason: 'Done?', severity: 'high' });
+		expect(problemsOf(value)).toEqual([
+			`assert.0.decide: ${REMOVED}`,
+			`assert.0.reason: ${REMOVED}`,
+			'assert.0.severity: Unknown field'
+		]);
+	});
+
+	test('decide outside an assertion is not a removed field: select keeps it, the root rejects it as unknown', () => {
+		expect(problemsOf({ ...validTest(), select: { decide: 'Is it code?' } })).toEqual([]);
+		expect(problemsOf({ ...validTest(), decide: 'Is it code?' })).toEqual([
+			'decide: Unknown field'
 		]);
 	});
 
