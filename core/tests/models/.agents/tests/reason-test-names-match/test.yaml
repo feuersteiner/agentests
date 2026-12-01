@@ -7,6 +7,5 @@ select:
   grep: '\b(it|test)\('
 assert:
   - id: title-matches-assertions
-    description: Each test's assertions verify the behavior its title describes.
+    description: 'Every test case in this file asserts the behavior its title describes: the expected values and outcomes in its assertions agree with what the title says should happen, not a different or opposite outcome.'
     error: Make the assertions check the behavior the test title describes, or rename the test to describe what it checks.
-    reason: 'Every test case in this file asserts the behavior its title describes: the expected values and outcomes in its assertions agree with what the title says should happen, not a different or opposite outcome.'

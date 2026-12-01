@@ -6,6 +6,5 @@ select:
   glob: 'locales/fr.json'
 assert:
   - id: no-english-value
-    description: No translated string in the French locale is in English.
+    description: 'No translated string value in this JSON is written in English; the keys are identifiers, not translations, and do not count.'
     error: Translate the English strings into French.
-    decide: 'No translated string value in this JSON is written in English; the keys are identifiers, not translations, and do not count.'
