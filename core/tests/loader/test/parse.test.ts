@@ -59,6 +59,17 @@ describe('parseTest', () => {
 		});
 	});
 
+	test('a select written as a list of selectors, as in the issue, gives each selector with its id, in order', () => {
+		const text = FULL.replace(
+			'select:\n  glob:\n    - src/**/*.ts\n    - lib/**/*.ts\n  grep: TODO\n  decide: Is this production code?\n',
+			"select:\n  - id: content\n    glob: 'content/**/*.md'\n  - id: emails\n    glob: 'emails/**/*.md'\n"
+		);
+		expect(parseTest(text).select).toStrictEqual([
+			{ id: 'content', glob: 'content/**/*.md' },
+			{ id: 'emails', glob: 'emails/**/*.md' }
+		]);
+	});
+
 	test('a test.yaml without thresholds gets the default warn 0.25 and fail 0.75', () => {
 		const text = FULL.replace('thresholds:\n  warn: 0.1\n  fail: 0.9\n', '');
 		expect(parseTest(text).thresholds).toStrictEqual({ warn: 0.25, fail: 0.75 });

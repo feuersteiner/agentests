@@ -280,3 +280,54 @@ describe('validate with a gate', () => {
 		});
 	});
 });
+
+describe('validate with several selectors', () => {
+	test('accepts a list of selectors beside a Test that keeps one map of filters', async () => {
+		const tests = {
+			...testFolder(validTest()),
+			...testFolder(
+				validTest({
+					id: 'brand-voice',
+					select: [
+						{ id: 'content', glob: 'content/**/*.md' },
+						{ id: 'emails', glob: 'emails/**/*.md' }
+					]
+				})
+			)
+		};
+		await inTempDir({ ...configFile(), ...tests }, (dir) => {
+			const { exitCode, lines } = runCli(['validate'], { cwd: dir });
+			expect(lines).toEqual(['Config and 2 test(s) valid.']);
+			expect(exitCode).toBe(0);
+		});
+	});
+
+	test('exits 2 naming an empty list, a selector with only an id, and a duplicate selector id', async () => {
+		const tests = {
+			...testFolder(validTest({ id: 'empty', select: [] })),
+			...testFolder(validTest({ id: 'bare', select: [{ id: 'content' }] })),
+			...testFolder(
+				validTest({
+					id: 'twice',
+					select: [
+						{ id: 'content', glob: 'content/**' },
+						{ id: 'content', glob: 'emails/**' }
+					]
+				})
+			)
+		};
+		await inTempDir({ ...configFile(), ...tests }, (dir) => {
+			const { exitCode, stderr } = runCli(['validate'], { cwd: dir });
+			expect(exitCode).toBe(2);
+			expect(stderr).toContain(
+				'.agents/tests/empty/test.yaml\n  select: Expected a nonempty list of selectors\n'
+			);
+			expect(stderr).toContain(
+				'.agents/tests/bare/test.yaml\n  select.0: Requires glob, grep, or decide\n'
+			);
+			expect(stderr).toContain(
+				'.agents/tests/twice/test.yaml\n  select.1.id: Duplicate selector id\n'
+			);
+		});
+	});
+});

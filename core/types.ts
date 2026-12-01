@@ -14,7 +14,11 @@ export type {
 	AgentTestEnv
 } from './src/engines/types.ts';
 export type { AgentTestScope } from './src/scope/types.ts';
-export type { AgentTestSelect } from './src/select/types.ts';
+export type {
+	AgentTestSelect,
+	AgentTestSelectFilters,
+	AgentTestSelector
+} from './src/select/types.ts';
 export type {
 	AgentTestAssert,
 	AgentTestAssertion,

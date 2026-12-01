@@ -358,3 +358,30 @@ describe('agentests run with assumes', () => {
 		});
 	});
 });
+
+describe('agentests run with several selectors', () => {
+	test('prints one finding line per source either selector selects, a source both select once, and never a selector id', async () => {
+		const selected = validTest({
+			select: [
+				{ id: 'sources', glob: 'src/**/*.ts' },
+				{ id: 'everything-typescript', glob: '**/*.ts' }
+			],
+			assert: noTodo.assert
+		});
+		await inDecisionServer(0, async (url) => {
+			const files = {
+				...configFile({ decision: { ...validConfig().decision, url } }),
+				...testFolder(selected),
+				'lib/b.ts': '// TODO: b\n',
+				'src/a.ts': '// TODO: a\n',
+				'docs/c.md': '// TODO: c\n'
+			};
+			await inTempRepo(files, (dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(findingLines(result.lines)).toEqual([todoLine('lib/b.ts'), todoLine('src/a.ts')]);
+				expect(result.stdout).not.toContain('everything-typescript');
+			});
+		});
+	});
+});

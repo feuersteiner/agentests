@@ -233,7 +233,7 @@ describe('validateTest', () => {
 		['text', 'src/**/*.ts'],
 		['a list', ['src/**/*.ts', 'lib/**/*.ts']]
 	])('a param may be %s', (_name, glob) => {
-		expect(validateTest({ ...validTest(), select: { glob } }).select?.glob).toEqual(glob);
+		expect(validateTest({ ...validTest(), select: { glob } }).select).toEqual({ glob });
 	});
 
 	test.each([
@@ -597,6 +597,155 @@ describe('validateTest each', () => {
 		]);
 		expect(problemsOf({ ...validTest(), thresholds: { each: 'file' } })).toEqual([
 			'thresholds.each: Unknown field'
+		]);
+	});
+});
+
+const SELECTORS = [
+	{ id: 'content', glob: 'content/**/*.md' },
+	{ id: 'emails', glob: 'emails/**/*.md' }
+];
+
+const EITHER_FORM = 'select: Expected a map of filters or a nonempty list of selectors';
+
+describe('validateTest several selectors', () => {
+	test('a list of selectors is accepted and kept as written, each id with its filters, in order', () => {
+		const value = { ...validTest(), select: SELECTORS };
+		expect(validateTest(value)).toStrictEqual(value as AgentTestDefinition);
+	});
+
+	test('a map of filters is still accepted and kept as written, with no id', () => {
+		const select = { glob: ['content/**/*.md', 'emails/**/*.md'], grep: 'TODO', decide: 'Is it?' };
+		expect(validateTest({ ...validTest(), select }).select).toStrictEqual(select);
+	});
+
+	test.each([
+		['one selector', [{ id: 'only', glob: 'src/**' }]],
+		['glob only', [{ id: 'a', glob: 'src/**' }]],
+		['grep only', [{ id: 'a', grep: 'TODO' }]],
+		['decide only', [{ id: 'a', decide: 'Is it code?' }]],
+		['every filter', [{ id: 'a', glob: ['src/**', 'lib/**'], grep: ['TODO'], decide: 'Is it?' }]],
+		['an id an assertion also has', [{ id: 'no-todo', glob: 'src/**' }]]
+	])('a list of selectors with %s is accepted', (_name, select) => {
+		expect(problemsOf({ ...validTest(), select })).toEqual([]);
+	});
+
+	test('an empty list is rejected', () => {
+		expect(problemsOf({ ...validTest(), select: [] })).toEqual([
+			'select: Expected a nonempty list of selectors'
+		]);
+	});
+
+	test('a selector with only an id is rejected at that selector', () => {
+		const select = [SELECTORS[0], { id: 'emails' }];
+		expect(problemsOf({ ...validTest(), select })).toEqual([
+			'select.1: Requires glob, grep, or decide'
+		]);
+	});
+
+	test('a selector without an id is rejected at its id', () => {
+		const problems = problemsOf({ ...validTest(), select: [SELECTORS[0], { glob: 'emails/**' }] });
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toStartWith('select.1.id: ');
+	});
+
+	test.each(['Content', 'con_tent', 'con tent', '-content', ''])(
+		'a selector id must be lowercase kebab-case (%p is rejected)',
+		(id) => {
+			expect(problemsOf({ ...validTest(), select: [{ id, glob: 'src/**' }] })).toEqual([
+				'select.0.id: Expected a lowercase kebab-case id'
+			]);
+		}
+	);
+
+	test('a duplicate selector id is rejected at the repeat', () => {
+		const select = [...SELECTORS, { id: 'other', grep: 'TODO' }, { id: 'content', grep: 'x' }];
+		expect(problemsOf({ ...validTest(), select })).toEqual(['select.3.id: Duplicate selector id']);
+	});
+
+	test.each(['files', 'assumes', 'each', 'threshold'])(
+		'an unknown field %s on a selector is rejected at that selector',
+		(field) => {
+			const select = [SELECTORS[0], { ...SELECTORS[1], [field]: 'x' }];
+			expect(problemsOf({ ...validTest(), select })).toEqual([`select.1.${field}: Unknown field`]);
+		}
+	);
+
+	test('an id on the map form is an unknown field', () => {
+		expect(problemsOf({ ...validTest(), select: { id: 'content', glob: 'src/**' } })).toEqual([
+			'select.id: Unknown field'
+		]);
+	});
+
+	test.each<[string, unknown]>([
+		['text', 'content/**/*.md'],
+		['a number', 3],
+		['a boolean', true],
+		['null', null]
+	])('a select that is %s is rejected, naming both forms', (_name, select) => {
+		expect(problemsOf({ ...validTest(), select })).toEqual([EITHER_FORM]);
+	});
+
+	test('a list holding text instead of a selector is rejected at that item', () => {
+		const problems = problemsOf({ ...validTest(), select: [SELECTORS[0], 'emails/**'] });
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toStartWith('select.1: ');
+	});
+
+	test.each<[string, unknown]>([
+		['a number glob', 3],
+		['an empty glob list', []],
+		['a list holding blank text', ['src/**', ' ']],
+		['a blank glob', ' ']
+	])('a selector with %s gets the problem the map form gets, at that selector', (_name, glob) => {
+		const [problem] = problemsOf({ ...validTest(), select: { glob } });
+		expect(problem).toStartWith('select.glob');
+		expect(problemsOf({ ...validTest(), select: [{ id: 'a', glob }] })).toEqual([
+			problem!.replace('select.glob', 'select.0.glob')
+		]);
+	});
+
+	test('a map with a param that is no text is still rejected at that filter', () => {
+		expect(problemsOf({ ...validTest(), select: { glob: 3 } })).toEqual([
+			'select.glob: Expected text or a nonempty list of text'
+		]);
+	});
+
+	test('every problem of every selector is reported, each at its selector', () => {
+		const select = [
+			{ id: 'Bad', glob: 'src/**' },
+			{ id: 'b' },
+			{ id: 'c', glob: 'x', owner: 'me' }
+		];
+		expect(problemsOf({ ...validTest(), select })).toEqual([
+			'select.0.id: Expected a lowercase kebab-case id',
+			'select.1: Requires glob, grep, or decide',
+			'select.2.owner: Unknown field'
+		]);
+	});
+
+	test('invalid regular expressions and leading ! globs are rejected at the selector that holds them', () => {
+		const select = [
+			{ id: 'a', glob: 'src/**', grep: '(' },
+			{ id: 'b', glob: ['src/**', '!src/gen/**'], grep: ['ok', '[a'] }
+		];
+		expect(problemsOf({ ...validTest(), select })).toEqual([
+			'select.0.grep: Invalid regular expression',
+			'select.1.glob.1: Globs cannot start with "!"; exclude with an extglob like "!(pattern)"',
+			'select.1.grep.1: Invalid regular expression'
+		]);
+	});
+
+	test('rule problems of the selectors are reported with the other rule problems of the Test', () => {
+		const value = {
+			...validTest(),
+			select: [...SELECTORS, { id: 'content', grep: ')' }],
+			assert: [ASSERTION, ASSERTION]
+		};
+		expect(problemsOf(value)).toEqual([
+			'assert.1.id: Duplicate assertion id',
+			'select.2.grep: Invalid regular expression',
+			'select.2.id: Duplicate selector id'
 		]);
 	});
 });

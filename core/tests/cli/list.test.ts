@@ -82,3 +82,19 @@ describe('list', () => {
 		});
 	});
 });
+
+describe('list with several selectors', () => {
+	test('prints a Test with a list of selectors as its id and title alone', async () => {
+		const selected = validTest({
+			select: [
+				{ id: 'content', glob: 'content/**/*.md' },
+				{ id: 'emails', glob: 'emails/**/*.md' }
+			]
+		});
+		await inTempDir({ ...configFile(), ...testFolder(selected) }, (dir) => {
+			const { exitCode, lines } = runCli(['list'], { cwd: dir });
+			expect(lines).toEqual(['no-todo  No TODO']);
+			expect(exitCode).toBe(0);
+		});
+	});
+});
