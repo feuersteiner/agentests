@@ -163,13 +163,13 @@ Run each command as `npx agentests <command>`; an `[id]` names one Test, without
 A finding prints as `<path>  <test>/<assertion>  <error>`. Exit codes: `0` clean, `1` findings or
 an eval mismatch, `2` a setup error such as a missing key, no Tests, or an invalid file.
 
-`agentests.config.yaml` names the `decision` model, which judges each assertion's `description`
-and a `select` `decide`, and the `reasoning` model, each by `api`, `url`, `model` and `apiKeyEnv`,
-the variable that holds the key, never the key itself. It also sets the `select` and `assert`
-thresholds and `ignore` globs. Providers: OpenAI for both (`OPENAI_API_KEY`), Jev by typesafe.ai
-for decisions (`TYPESAFE_AI_API_KEY`), Anthropic for reasoning (`ANTHROPIC_API_KEY`). The CLI
-loads `.env` without overriding variables already set; `run` and `eval` need the keys the config
-names.
+`agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
+a `select` `decide`, and the `reasoning` model, each by `api`, `url`, `model` and `apiKeyEnv`, the
+variable that holds the key, never the key itself. It also sets the `ignore` globs. A model score of
+0.5 or more selects a source and clears an assertion. Providers: OpenAI for both (`OPENAI_API_KEY`),
+Jev by typesafe.ai for decisions (`TYPESAFE_AI_API_KEY`), Anthropic for reasoning
+(`ANTHROPIC_API_KEY`). The CLI loads `.env` without overriding variables already set; `run` and
+`eval` need the keys the config names.
 
 ### Library
 

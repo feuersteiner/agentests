@@ -61,7 +61,7 @@ await inTempRepo({ 'a.txt': 'a' }, (dir) => {
 `fixtures.ts`
 
 - `ENV: AgentTestEnv`: fake values for `DECISION_KEY` and `REASONING_KEY`, the key variables `validConfig` names.
-- `validConfig = (overrides?: Partial<AgentTestConfig>): AgentTestConfig`: `.invalid` model URLs, thresholds 0.5, the loader's default `ignore`.
+- `validConfig = (overrides?: Partial<AgentTestConfig>): AgentTestConfig`: `.invalid` model URLs and the loader's default `ignore`.
 - `validTest = (overrides?: Partial<AgentTestDefinition>): AgentTestDefinition`: id `no-todo`, select glob `src/**/*.ts`, one assertion `no-todo` with grep `TODO` and error `Remove the TODO.`.
 - `toYaml = (value: unknown): string`.
 - `configFile = (overrides?: Partial<AgentTestConfig>): Record<string, string>`: the file map holding `agentests.config.yaml`.

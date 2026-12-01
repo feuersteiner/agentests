@@ -6,8 +6,6 @@ import type { EngineCall } from '../helpers/engines.ts';
 import type { AgentTestAssertion, AgentTestFinding } from '../../src/assert/types.ts';
 import type { AgentTestEngines } from '../../src/engines/types.ts';
 
-const THRESHOLD = 0.7;
-
 /** An assertion with the given fields; without grep, decide alone judges it. */
 const toAssertion = (overrides: Partial<AgentTestAssertion> = {}): AgentTestAssertion => ({
 	id: 'check',
@@ -16,9 +14,9 @@ const toAssertion = (overrides: Partial<AgentTestAssertion> = {}): AgentTestAsse
 	...overrides
 });
 
-/** An orchestrator over the engines with the test threshold. */
+/** An orchestrator over the engines. */
 const toOrchestrator = (engines: AgentTestEngines): AssertOrchestrator =>
-	new AssertOrchestrator(engines, { threshold: THRESHOLD });
+	new AssertOrchestrator(engines);
 
 /** Each finding as its source path and assertion id. */
 const toPairs = (findings: AgentTestFinding[]): string[][] =>
@@ -48,17 +46,14 @@ describe('AssertOrchestrator.run', () => {
 
 	test.each([
 		[0, 1],
-		[0.69, 1],
-		[THRESHOLD, 0],
+		[0.49, 1],
+		[0.5, 0],
 		[1, 0]
-	])(
-		'decide scoring %p gives %p finding(s): it fails strictly below the threshold',
-		async (score, count) => {
-			const { engines } = stubEngines({ decide: () => score });
-			const findings = await toOrchestrator(engines).run([toAssertion()], [source]);
-			expect(findings).toHaveLength(count);
-		}
-	);
+	])('decide scoring %p gives %p finding(s): it fails strictly below 0.5', async (score, count) => {
+		const { engines } = stubEngines({ decide: () => score });
+		const findings = await toOrchestrator(engines).run([toAssertion()], [source]);
+		expect(findings).toHaveLength(count);
+	});
 
 	test.each<[string, number, number, EngineCall['engine'][]]>([
 		['grep clears', 0, 0, ['grep']],

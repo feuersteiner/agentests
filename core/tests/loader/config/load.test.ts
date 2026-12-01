@@ -5,7 +5,7 @@ import { inTempDir } from '../../helpers/temp.ts';
 
 describe('loadConfig', () => {
 	test('loads agentests.config.yaml from the working directory', async () => {
-		const config = validConfig({ ignore: ['dist/**'], select: { threshold: 0.25 } });
+		const config = validConfig({ ignore: ['dist/**'] });
 		await inTempDir(configFile(config), () => {
 			expect(loadConfig()).toEqual(config);
 		});

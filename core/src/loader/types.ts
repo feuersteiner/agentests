@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { IdSchema, TextSchema } from '../types.ts';
 import { EnginesConfigSchema } from '../engines/types.ts';
-import { SelectConfigSchema, SelectSchema } from '../select/types.ts';
-import { AssertConfigSchema, AssertSchema } from '../assert/types.ts';
+import { SelectSchema } from '../select/types.ts';
+import { AssertSchema } from '../assert/types.ts';
 import { OutcomeSchema } from '../eval/types.ts';
 import type { AgentTestEvalDefinition } from '../eval/types.ts';
 
@@ -38,8 +38,6 @@ export interface AgentTestEvalFile {
 /** agentests.config.yaml; both models are required even for Tests using only regexes. */
 export const AgentTestConfigSchema = z.strictObject({
 	ignore: z.array(TextSchema).default(['**/.git', '**/.agents', '**/node_modules']),
-	...EnginesConfigSchema.shape,
-	select: SelectConfigSchema,
-	assert: AssertConfigSchema
+	...EnginesConfigSchema.shape
 });
 export type AgentTestConfig = z.infer<typeof AgentTestConfigSchema>;

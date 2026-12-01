@@ -15,10 +15,9 @@ export type {
 	AgentTestReasoningConfig
 } from './src/engines/types.ts';
 export type { AgentTestScope } from './src/scope/types.ts';
-export type { AgentTestSelect, AgentTestSelectConfig } from './src/select/types.ts';
+export type { AgentTestSelect } from './src/select/types.ts';
 export type {
 	AgentTestAssert,
-	AgentTestAssertConfig,
 	AgentTestAssertion,
 	AgentTestFinding,
 	AgentTestResult

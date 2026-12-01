@@ -13,9 +13,6 @@ type ReasoningProvider = AgentTestReasoningConfig['api'];
 /** The config `init` writes: every section but `ignore`, which the schema defaults. */
 export type InitConfig = Omit<AgentTestConfig, 'ignore'>;
 
-/** The `select` and `assert` threshold the written config starts with. */
-const THRESHOLD = 0.5;
-
 /** The `decision` section for each provider. */
 const DECISION_PRESETS: Record<DecisionProvider, AgentTestDecisionConfig> = {
 	openai: {
@@ -54,10 +51,8 @@ export const DECISION_PROVIDERS = Object.keys(DECISION_PRESETS) as DecisionProvi
 /** The providers there is a `reasoning` preset for. */
 export const REASONING_PROVIDERS = Object.keys(REASONING_PRESETS) as ReasoningProvider[];
 
-/** The config built from the chosen providers' presets, with the starting thresholds. */
+/** The config built from the chosen providers' presets. */
 export const toConfig = (decision: DecisionProvider, reasoning: ReasoningProvider): InitConfig => ({
 	decision: DECISION_PRESETS[decision],
-	reasoning: REASONING_PRESETS[reasoning],
-	select: { threshold: THRESHOLD },
-	assert: { threshold: THRESHOLD }
+	reasoning: REASONING_PRESETS[reasoning]
 });

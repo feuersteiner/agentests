@@ -32,11 +32,10 @@ const runEval = async (
 	const glob = createGlobEngine();
 	const grep = createGrepEngine();
 	const { engines, calls } = stubEngines({ glob, grep, decide: () => 0 });
-	const config = validConfig();
 	const orchestrator = new EvalOrchestrator(
 		new ScopeOrchestrator(ignore),
-		new SelectOrchestrator(engines, config.select),
-		new AssertOrchestrator(engines, config.assert)
+		new SelectOrchestrator(engines),
+		new AssertOrchestrator(engines)
 	);
 	return inTempDir(testFolder(test, { clean: { expect: expected, files } }), async () => {
 		const result = await orchestrator.run(test, { id: 'clean', root: ROOT, expect: expected });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentTestParamSchema, IdSchema, TextSchema, ThresholdSchema } from '../types.ts';
+import { AgentTestParamSchema, IdSchema, TextSchema } from '../types.ts';
 import type { Source } from '../sources/index.ts';
 import type { AgentTestDefinition } from '../loader/types.ts';
 
@@ -15,10 +15,6 @@ export type AgentTestAssertion = z.infer<typeof AssertionSchema>;
 /** The assertions that judge each source a Test inspects; at least one is required. */
 export const AssertSchema = z.array(AssertionSchema).min(1);
 export type AgentTestAssert = z.infer<typeof AssertSchema>;
-
-/** The config's `assert` section: the score a source needs to clear an assertion. */
-export const AssertConfigSchema = z.strictObject({ threshold: ThresholdSchema });
-export type AgentTestAssertConfig = z.infer<typeof AssertConfigSchema>;
 
 /** One assertion that one source fails. */
 export interface AgentTestFinding {

@@ -65,10 +65,9 @@ describe('agentests init', () => {
 			const config = parseConfig(readFileSync(join(dir, 'agentests.config.yaml'), 'utf8'));
 			expect(config).toMatchObject({
 				decision: { api: 'openai', apiKeyEnv: 'OPENAI_API_KEY' },
-				reasoning: { api: 'openai', apiKeyEnv: 'OPENAI_API_KEY' },
-				select: { threshold: 0.5 },
-				assert: { threshold: 0.5 }
+				reasoning: { api: 'openai', apiKeyEnv: 'OPENAI_API_KEY' }
 			});
+			expect(Object.keys(config).sort()).toEqual(['decision', 'ignore', 'reasoning']);
 		});
 	});
 

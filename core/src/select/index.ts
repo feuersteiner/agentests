@@ -1,13 +1,13 @@
 import type { AgentTestEngines } from '../engines/types.ts';
 import type { Source } from '../sources/index.ts';
-import type { AgentTestSelect, AgentTestSelectConfig } from './types.ts';
+import type { AgentTestSelect } from './types.ts';
+
+/** The decide score a source needs to be selected. */
+const THRESHOLD = 0.5;
 
 /** Picks the sources a Test inspects. */
 export class SelectOrchestrator {
-	constructor(
-		private readonly engines: AgentTestEngines,
-		private readonly config: AgentTestSelectConfig
-	) {}
+	constructor(private readonly engines: AgentTestEngines) {}
 
 	/** The sources the Test's select keeps, in input order; every source when the Test has no select. */
 	public readonly run = async (
@@ -60,6 +60,6 @@ export class SelectOrchestrator {
 		{ decide }: AgentTestSelect
 	): Promise<boolean> => {
 		if (decide === undefined) return true;
-		return (await this.engines.decide(source.open(), decide)) >= this.config.threshold;
+		return (await this.engines.decide(source.open(), decide)) >= THRESHOLD;
 	};
 }

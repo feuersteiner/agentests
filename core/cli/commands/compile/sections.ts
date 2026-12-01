@@ -66,7 +66,7 @@ export const FIELDS = [
 export const RUN = [
 	'## How a Test runs',
 	'',
-	"`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its content. Each selected source then goes through each assertion: its `grep`, when present, clears the source unless it matches; the decision model then judges the source against the `description`, and a score below the config's threshold is a finding.",
+	'`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its content. Each selected source then goes through each assertion: its `grep`, when present, clears the source unless it matches; the decision model then judges the source against the `description`, and a score below 0.5 is a finding.',
 	'',
 	"So `grep` only narrows the model to suspect content: `grep: 'MIT License'` would send only the files that have the header. To require content, leave `grep` out."
 ].join('\n');

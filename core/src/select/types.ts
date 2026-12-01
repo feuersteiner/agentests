@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentTestParamSchema, ThresholdSchema } from '../types.ts';
+import { AgentTestParamSchema } from '../types.ts';
 
 /** Filters that pick the sources a Test inspects; at least one is required. */
 export const SelectSchema = z
@@ -14,7 +14,3 @@ export const SelectSchema = z
 		'Requires glob, grep, or decide'
 	);
 export type AgentTestSelect = z.infer<typeof SelectSchema>;
-
-/** The config's `select` section: the score a source needs to be selected. */
-export const SelectConfigSchema = z.strictObject({ threshold: ThresholdSchema });
-export type AgentTestSelectConfig = z.infer<typeof SelectConfigSchema>;
