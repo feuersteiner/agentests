@@ -85,8 +85,8 @@ assert:
 ```
 
 Your agent also writes evals: tiny repositories, each with files at their real paths and the
-outcome it expects, `fail` for a failing assertion, `pass` for none, `skip` when nothing is
-selected. The near misses carry the proof:
+outcome it expects, `fail` when the Test fails, by default on a failing assertion, `pass` when it
+does not, `skip` when nothing is selected. The near misses carry the proof:
 
 ```text
 .agents/tests/brand-voice/evals/
@@ -163,21 +163,53 @@ Run each command as `npx agentests <command>`; an `[id]` names one Test, without
 A finding prints as `<path>  <test>/<assertion>  <error>`, and a warning as
 `<path>  <test>/<assertion>  Warning: <error>`. `eval` prints each eval that does not match or has
 warnings, ending the line with `, <n> warning(s)`. Exit codes: `0` clean or only warnings, `1` a
-failing assertion or an eval mismatch, `2` a setup error such as a missing key, no Tests, or an
+failing Test or an eval mismatch, `2` a setup error such as a missing key, no Tests, or an
 invalid file.
 
 The model scores how likely a source satisfies an assertion's `description`; one minus that score is
 the failure score. A failure score at or above `fail` fails the assertion, at or above `warn` and
 below `fail` warns, and below `warn` clears: a warning is for a fuzzy case. The comparison is exact
-to nine decimals. One failing assertion fails the Test and the run; a warning alone fails neither,
-and an eval whose only findings are warnings gets `pass`. A `test.yaml` may set either threshold,
-from 0 to 1, with `warn` at most `fail`; each one left out takes its default, shown here:
+to nine decimals. Without a gate, one failing assertion fails the Test and the run; a warning
+alone fails neither, and an eval whose only findings are warnings gets `pass`. A `test.yaml` may set
+either threshold, from 0 to 1, with `warn` at most `fail`; each one left out takes its default,
+shown here:
 
 ```yaml
 thresholds:
   warn: 0.25
   fail: 0.75
 ```
+
+A `test.yaml` may also set a `gate`, which decides when the Test fails from its assertions. It is
+judged on each source on its own, and the Test fails when it holds for at least one source. The gate
+is a list, and one true item is enough; the keys inside one item must all be true. `fail` names an
+assertion that fails, and `warn` one that warns or fails; a list of ids means all of them. `count`
+says how many assertions fail, at least, and how many warn or fail, at least. `and` and `or` take a
+list of items, for the nested cases. Every id must be an assertion of the Test. Here a source fails
+`no-spam` when `subject-baits` and `sender-looks-forged` both warn or fail, when
+`sender-looks-forged` and `asks-for-money` both fail, or when at least three assertions fail and at
+least two warn or fail:
+
+```yaml
+gate:
+  - warn: [subject-baits, sender-looks-forged]
+  - fail: [sender-looks-forged, asks-for-money]
+  - count: { fail: 3, warn: 2 }
+```
+
+Here `subject-baits` fails, and one of the two others warns:
+
+```yaml
+gate:
+  - fail: subject-baits
+    or:
+      - warn: sender-looks-forged
+      - warn: asks-for-money
+```
+
+On a source the gate passes, a failing assertion prints as a warning; on a source it fails with
+warnings alone, they print as failures. So a finding prints without `Warning: ` only where the Test
+fails, and an eval gets `fail` only where a source meets the gate.
 
 `agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
 a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
@@ -195,8 +227,8 @@ const results = await new Agentests(loadConfig(), process.env).run({ kind: 'stag
 ```
 
 Each result is a Test, whether it failed, and its findings, each with its `outcome`, `fail` or
-`warn`; the types are under `agentests/types`. The library never reads `.env` or `process.env`
-itself: pass the environment in.
+`warn`, as the gate settles it; the types are under `agentests/types`. The library never reads
+`.env` or `process.env` itself: pass the environment in.
 
 ## Repository structure
 
