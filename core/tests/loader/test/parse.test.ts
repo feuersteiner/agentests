@@ -62,6 +62,16 @@ describe('parseTest', () => {
 		expect(parseTest(text).thresholds).toStrictEqual({ warn: 0.25, fail: 0.75 });
 	});
 
+	test('a test.yaml whose only fail is below the default warn names that default', () => {
+		const text = FULL.replace(
+			'thresholds:\n  warn: 0.1\n  fail: 0.9\n',
+			'thresholds:\n  fail: 0.2\n'
+		);
+		expect(problemsOf(text)).toEqual([
+			'thresholds.fail: Must not be below warn, which defaults to 0.25; set warn too'
+		]);
+	});
+
 	test.each([
 		['empty', ''],
 		['whitespace only', '  \n\t\n'],

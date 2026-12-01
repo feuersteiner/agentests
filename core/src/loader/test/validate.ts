@@ -19,7 +19,7 @@ export const validateTest = (value: unknown): AgentTestDefinition => {
 		);
 	const result = AgentTestSchema.safeParse(value);
 	if (!result.success) throw new Error(schemaProblems(result.error.issues).join('\n'));
-	const problems = testProblems(result.data);
+	const problems = testProblems(result.data, value);
 	if (problems.length) throw new Error(problems.join('\n'));
 	return result.data;
 };
@@ -43,16 +43,29 @@ const schemaProblems = (issues: z.core.$ZodIssue[]): string[] =>
 		];
 	});
 
+/** A `warn` threshold above `fail`, after defaults, reported at the threshold the Test wrote, naming the default of the other when it left that one out; `value` is the parsed test.yaml the schema accepted. */
+const thresholdProblems = (
+	value: unknown,
+	{ warn, fail }: AgentTestDefinition['thresholds']
+): string[] => {
+	if (warn <= fail) return [];
+	const written = (value as { thresholds?: object }).thresholds ?? {};
+	if (!Object.hasOwn(written, 'warn'))
+		return [`thresholds.fail: Must not be below warn, which defaults to ${warn}; set warn too`];
+	if (!Object.hasOwn(written, 'fail'))
+		return [`thresholds.warn: Must not exceed fail, which defaults to ${fail}; set fail too`];
+	return [`thresholds.warn: Must not exceed thresholds.fail (${fail})`];
+};
+
 /** Problems the schema cannot express: a `warn` threshold above `fail`, after defaults, duplicate assertion ids, invalid regexes, leading `!` globs. */
-const testProblems = (test: AgentTestDefinition): string[] => {
-	const { warn, fail } = test.thresholds;
+const testProblems = (test: AgentTestDefinition, value: unknown): string[] => {
 	const ids = new Set<string>();
 	const greps = [
 		...patterns('select.grep', test.select?.grep),
 		...test.assert.flatMap((entry, index) => patterns(`assert.${index}.grep`, entry.grep))
 	];
 	return [
-		...(warn > fail ? [`thresholds.warn: Must not exceed thresholds.fail (${fail})`] : []),
+		...thresholdProblems(value, test.thresholds),
 		...test.assert.flatMap(({ id }, index) => {
 			const duplicate = ids.has(id);
 			ids.add(id);

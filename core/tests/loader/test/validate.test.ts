@@ -193,15 +193,25 @@ describe('validateTest', () => {
 	});
 
 	test.each([
-		['both given', { warn: 0.8, fail: 0.6 }, 0.6],
-		['warn above the default fail', { warn: 0.9 }, 0.75],
-		['fail below the default warn', { fail: 0.2 }, 0.2]
+		[
+			'both given',
+			{ warn: 0.8, fail: 0.6 },
+			'thresholds.warn: Must not exceed thresholds.fail (0.6)'
+		],
+		[
+			'warn above the default fail',
+			{ warn: 0.9 },
+			'thresholds.warn: Must not exceed fail, which defaults to 0.75; set fail too'
+		],
+		[
+			'fail below the default warn',
+			{ fail: 0.2 },
+			'thresholds.fail: Must not be below warn, which defaults to 0.25; set warn too'
+		]
 	])(
-		'a warn above fail is rejected (%s), naming the fail it exceeds',
-		(_name, thresholds, fail) => {
-			expect(problemsOf({ ...validTest(), thresholds })).toEqual([
-				`thresholds.warn: Must not exceed thresholds.fail (${fail})`
-			]);
+		'a warn above fail is rejected (%s), at the threshold written, naming a default it is compared with',
+		(_name, thresholds, problem) => {
+			expect(problemsOf({ ...validTest(), thresholds })).toEqual([problem]);
 		}
 	);
 
