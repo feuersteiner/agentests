@@ -222,6 +222,29 @@ describe('compile prompts', () => {
 		]);
 	});
 
+	test('toCompilePrompt teaches the optional assumes on the Test and on an assertion, which run and eval do not read', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain('`assumes` is optional, at the top level and on any assertion');
+		expect(prompt).toContain('what must stay true for the Test, or that assertion, to be viable');
+		expect(prompt).toContain('leave it out rather than guess');
+		expect(prompt).toContain('`run` and `eval` do not read it');
+		expect(prompt).toContain(EXAMPLE);
+	});
+
+	test('the example test.yaml in the compile prompt carries assumes on the Test and on one assertion', () => {
+		const yaml = EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		const definition = parseTest(yaml);
+		expect(definition.assumes).toBe(
+			'Clients outside the company receive the error responses of these routes.'
+		);
+		expect(definition.assert.map(({ assumes }) => assumes)).toEqual([
+			undefined,
+			undefined,
+			undefined,
+			'Internal hosts end in .internal or use a private address.'
+		]);
+	});
+
 	const prompts: [string, string][] = [
 		['toCompilePrompt', toCompilePrompt('no-todo', RULE)],
 		['toRulePrompt', toRulePrompt('no-todo')],

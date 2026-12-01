@@ -198,6 +198,32 @@ describe('validate', () => {
 	});
 });
 
+describe('validate with assumes', () => {
+	test('accepts assumes on the Test and on an assertion', async () => {
+		const base = validTest({ assumes: 'The team ships from main.' });
+		const assumed = testFolder({
+			...base,
+			assert: [{ ...base.assert[0]!, assumes: 'Work is tracked in the issue tracker.' }]
+		});
+		await inTempDir({ ...configFile(), ...assumed }, (dir) => {
+			const { exitCode, lines } = runCli(['validate'], { cwd: dir });
+			expect(lines).toEqual(['Config and 1 test(s) valid.']);
+			expect(exitCode).toBe(0);
+		});
+	});
+
+	test('exits 2 naming a blank assumes on the Test and on an assertion', async () => {
+		const base = validTest({ assumes: ' ' });
+		const blank = testFolder({ ...base, assert: [{ ...base.assert[0]!, assumes: '' }] });
+		await inTempDir({ ...configFile(), ...blank }, (dir) => {
+			const { exitCode, stderr } = runCli(['validate'], { cwd: dir });
+			expect(exitCode).toBe(2);
+			expect(stderr).toContain('\n  assumes: Must not be blank\n');
+			expect(stderr).toContain('\n  assert.0.assumes: Must not be blank\n');
+		});
+	});
+});
+
 describe('validate with a gate', () => {
 	test('accepts a gate naming the assertions of its Test', async () => {
 		const gated = testFolder(validTest({ gate: [{ fail: 'no-todo' }] }));

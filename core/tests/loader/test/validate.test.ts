@@ -474,3 +474,82 @@ describe('validateTest gate', () => {
 		]);
 	});
 });
+
+/** The issue's statements: what the Test, and its one assertion, rely on. */
+const TEST_ASSUMES = 'The company publishes customer-facing copy from this repository.';
+const ASSERTION_ASSUMES = 'Legal forbids result guarantees in marketing copy.';
+
+describe('validateTest assumes', () => {
+	test('a Test without assumes has none, on the Test or an assertion, and no default', () => {
+		const definition = validateTest(validTest());
+		expect('assumes' in definition).toBe(false);
+		expect('assumes' in definition.assert[0]!).toBe(false);
+		expect(definition).toStrictEqual(validTest());
+	});
+
+	test('assumes on the Test and on an assertion is carried on the loaded Test as given', () => {
+		const value = withAssertion({ assumes: ASSERTION_ASSUMES });
+		const definition: AgentTestDefinition = validateTest({ ...value, assumes: TEST_ASSUMES });
+		expect(definition.assumes).toBe(TEST_ASSUMES);
+		expect(definition.assert[0]!.assumes).toBe(ASSERTION_ASSUMES);
+		expect(definition).toStrictEqual({ ...value, assumes: TEST_ASSUMES } as AgentTestDefinition);
+	});
+
+	test('assumes on one assertion leaves the others and the Test without it', () => {
+		const definition = validateTest({
+			...validTest(),
+			assert: [
+				{ ...ASSERTION, assumes: ASSERTION_ASSUMES },
+				{ ...ASSERTION, id: 'no-fixme' }
+			]
+		});
+		expect(definition.assert.map((assertion) => assertion.assumes)).toEqual([
+			ASSERTION_ASSUMES,
+			undefined
+		]);
+		expect('assumes' in definition).toBe(false);
+	});
+
+	test.each([
+		['multi-line', 'The company publishes copy from this repository.\nLegal reviews it first.\n'],
+		['padded', '  Legal forbids result guarantees.  '],
+		['one character', 'x']
+	])('nonblank assumes text (%s) is accepted and kept as written', (_name, assumes) => {
+		const definition = validateTest({ ...withAssertion({ assumes }), assumes });
+		expect(definition.assumes).toBe(assumes);
+		expect(definition.assert[0]!.assumes).toBe(assumes);
+	});
+
+	test.each([
+		['empty', ''],
+		['spaces', '   '],
+		['tabs and line breaks', '\t\n \n']
+	])('blank assumes (%s) is rejected on the Test and on an assertion', (_name, assumes) => {
+		expect(problemsOf({ ...validTest(), assumes })).toEqual(['assumes: Must not be blank']);
+		expect(problemsOf(withAssertion({ assumes }))).toEqual(['assert.0.assumes: Must not be blank']);
+	});
+
+	test.each<[string, unknown, string]>([
+		['a number', 1, 'number'],
+		['a boolean', true, 'boolean'],
+		['null', null, 'null'],
+		['a list', [TEST_ASSUMES], 'array'],
+		['a map', { text: TEST_ASSUMES }, 'object']
+	])(
+		'assumes as %s is rejected on the Test and on an assertion: it is text',
+		(_name, assumes, type) => {
+			const problem = `Invalid input: expected string, received ${type}`;
+			expect(problemsOf({ ...validTest(), assumes })).toEqual([`assumes: ${problem}`]);
+			expect(problemsOf(withAssertion({ assumes }))).toEqual([`assert.0.assumes: ${problem}`]);
+		}
+	);
+
+	test('assumes in select or thresholds is an unknown field', () => {
+		expect(
+			problemsOf({ ...validTest(), select: { glob: 'src/**', assumes: TEST_ASSUMES } })
+		).toEqual(['select.assumes: Unknown field']);
+		expect(problemsOf({ ...validTest(), thresholds: { assumes: TEST_ASSUMES } })).toEqual([
+			'thresholds.assumes: Unknown field'
+		]);
+	});
+});
