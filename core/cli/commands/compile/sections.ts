@@ -57,7 +57,7 @@ export const LIMITS =
 export const FIELDS = [
 	'## test.yaml',
 	'',
-	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, and an optional `grep`. `thresholds` is optional, with `warn` and `fail`, each a number from 0 to 1 that defaults to 0.25 and 0.75; `warn` must not exceed `fail`. `gate` is optional: a nonempty list of conditions, each a map of at least one of `fail` and `warn` (an assertion id of this Test, or a nonempty list of them), `count` (`fail`, `warn`, or both, each a whole number from 1 to the number of assertions), and `and` and `or` (a nonempty list of conditions).',
+	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, and an optional `grep`. `thresholds` is optional, with `warn` and `fail`, each a number from 0 to 1 that defaults to 0.25 and 0.75; `warn` must not exceed `fail`. `gate` is optional: a nonempty list of conditions, each a map of at least one of `fail` and `warn` (an assertion id of this Test, or a nonempty list of them), `count` (`fail`, `warn`, or both, each a whole number from 1 to the number of assertions), and `and` and `or` (a nonempty list of conditions). `assumes` is optional, at the top level and on any assertion: text stating what must stay true for the Test, or that assertion, to be viable, such as a policy or a use of the repository that the rule relies on and the checks cannot see. Write it only where the rule or this repository states such a fact, and leave it out rather than guess; `run` and `eval` do not read it.',
 	'',
 	'Single-quote patterns, statements, and any text containing a colon followed by a space, which otherwise breaks the YAML. `grep` is a case-sensitive JavaScript regular expression; `^` and `$` match only the ends of the whole content. In a `glob`, `*` stays within one path segment and `**` crosses them.'
 ].join('\n');
@@ -95,7 +95,7 @@ export const CRITERIA = [
 	'A `description` states the condition for passing; a `decide` in `select`, the condition for being selected. `glob` and `grep` are local and free, but each assertion costs one model call per source reaching it, so every split adds calls. Narrow with `select`, and put a broad `grep` for the forbidden content ahead of the model, which clears its false alarms.'
 ].join('\n');
 
-/** A valid `test.yaml` that breaks a fuzzy rule into four signals, one assertion each. */
+/** A valid `test.yaml` that breaks a fuzzy rule into four signals, one assertion each, with an `assumes` on the Test and on the assertion whose `grep` relies on one. */
 export const EXAMPLE = [
 	'## Example',
 	'',
@@ -104,6 +104,7 @@ export const EXAMPLE = [
 	'id: errors-hide-internals',
 	'title: Error responses hide internals',
 	'description: Error responses from the routes reveal no internals.',
+	'assumes: Clients outside the company receive the error responses of these routes.',
 	'select:',
 	"  glob: 'src/routes/**/*.ts'",
 	'assert:',
@@ -123,6 +124,7 @@ export const EXAMPLE = [
 	'    description: No response names an internal host or address.',
 	'    error: Remove the internal host.',
 	"    grep: '[Hh]ost|\\.internal|\\b(10|127|192\\.168)\\.\\d'",
+	'    assumes: Internal hosts end in .internal or use a private address.',
 	'```'
 ].join('\n');
 

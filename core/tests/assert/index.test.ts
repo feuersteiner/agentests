@@ -195,6 +195,35 @@ describe('AssertOrchestrator.run', () => {
 		]);
 	});
 
+	test('an assertion with assumes sends decide only the description, and its finding carries the assertion as given', async () => {
+		const { engines, calls } = stubEngines({ grep: () => 1, decide: () => 0 });
+		const assumes = 'The team tracks work in the issue tracker.';
+		const assertion = toAssertion({ grep: 'TODO', assumes });
+		const findings = await toOrchestrator(engines).run([assertion], DEFAULTS, [source]);
+		expect(calls).toEqual([
+			{ engine: 'grep', input: source.open(), criteria: 'TODO' },
+			{ engine: 'decide', input: source.open(), criteria: 'The file passes the check.' }
+		]);
+		expect(findings).toEqual([{ source, assertion, outcome: 'fail' }]);
+		expect(findings[0]!.assertion.assumes).toBe(assumes);
+	});
+
+	test.each([0, 0.5, 1])(
+		'assumes leaves the outcome of a decide score of %p unchanged',
+		async (score) => {
+			const outcomes = await Promise.all(
+				[toAssertion(), toAssertion({ assumes: 'The check still matters.' })].map(
+					async (assertion) => {
+						const { engines } = stubEngines({ decide: () => score });
+						const findings = await toOrchestrator(engines).run([assertion], DEFAULTS, [source]);
+						return findings.map((finding) => finding.outcome);
+					}
+				)
+			);
+			expect(outcomes[1]).toEqual(outcomes[0]!);
+		}
+	);
+
 	test('an assertion without grep calls decide alone', async () => {
 		const { engines, calls } = stubEngines({ decide: () => 0 });
 		const findings = await toOrchestrator(engines).run([toAssertion()], DEFAULTS, [source]);

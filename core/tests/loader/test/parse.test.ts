@@ -72,6 +72,33 @@ describe('parseTest', () => {
 		]);
 	});
 
+	test('assumes on the Test and on an assertion is read as text, a block scalar included', () => {
+		const text = FULL.replace(
+			'description: Source files hold no TODO comments.\n',
+			'description: Source files hold no TODO comments.\nassumes: |\n  The team ships from main.\n  TODOs track nothing.\n'
+		).replace(
+			'    error: Remove the TODO.\n',
+			'    error: Remove the TODO.\n    assumes: Work is tracked in the issue tracker.\n'
+		);
+		const definition = parseTest(text);
+		expect(definition.assumes).toBe('The team ships from main.\nTODOs track nothing.\n');
+		expect(definition.assert[0]!.assumes).toBe('Work is tracked in the issue tracker.');
+	});
+
+	test('a test.yaml without assumes gives a Test without it', () => {
+		const definition = parseTest(FULL);
+		expect('assumes' in definition).toBe(false);
+		expect('assumes' in definition.assert[0]!).toBe(false);
+	});
+
+	test.each([
+		['empty', "assumes: ''\n", 'assumes: Must not be blank'],
+		['missing its value', 'assumes:\n', 'assumes: Invalid input: expected string, received null']
+	])('assumes in the text %s is rejected', (_name, line, problem) => {
+		const text = FULL.replace('assert:\n', `${line}assert:\n`);
+		expect(problemsOf(text)).toEqual([problem]);
+	});
+
 	test.each([
 		['empty', ''],
 		['whitespace only', '  \n\t\n'],

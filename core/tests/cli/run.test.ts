@@ -288,3 +288,28 @@ describe('agentests run with a gate', () => {
 		]);
 	});
 });
+
+describe('agentests run with assumes', () => {
+	test('a Test with assumes prints the same finding lines and exit code, and never its assumes', async () => {
+		const testAssumes = 'The team ships from main.';
+		const assertionAssumes = 'Work is tracked in the issue tracker.';
+		const assumed = validTest({
+			assumes: testAssumes,
+			assert: [{ ...noTodo.assert[0]!, assumes: assertionAssumes }]
+		});
+		await inDecisionServer(0, async (url) => {
+			const files = {
+				...configFile({ decision: { ...validConfig().decision, url } }),
+				...testFolder(assumed),
+				'src/a.ts': '// TODO: a\n'
+			};
+			await inTempRepo(files, (dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(findingLines(result.lines)).toEqual([todoLine('src/a.ts')]);
+				expect(result.stdout).not.toContain(testAssumes);
+				expect(result.stdout).not.toContain(assertionAssumes);
+			});
+		});
+	});
+});

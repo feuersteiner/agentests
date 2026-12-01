@@ -7,12 +7,13 @@ import { OutcomeSchema } from '../eval/types.ts';
 import { GateSchema } from '../gate/types.ts';
 import type { AgentTestEvalDefinition } from '../eval/types.ts';
 
-/** test.yaml at `version: 1`; `thresholds` and each of its fields take their defaults when missing, and the other optional fields, `gate` and `select`, have no implicit defaults. */
+/** test.yaml at `version: 1`; `thresholds` and each of its fields take their defaults when missing, and the other optional fields, `assumes`, `gate`, and `select`, have no implicit defaults; `assumes` states what must stay true for the Test to be viable, carried as data that nothing judges. */
 export const AgentTestSchema = z.strictObject({
 	version: z.literal(1),
 	id: IdSchema,
 	title: TextSchema,
 	description: TextSchema,
+	assumes: TextSchema.optional(),
 	thresholds: ThresholdsSchema,
 	gate: GateSchema.optional(),
 	select: SelectSchema.optional(),

@@ -3,12 +3,13 @@ import { AgentTestParamSchema, IdSchema, TextSchema } from '../types.ts';
 import type { Source } from '../sources/index.ts';
 import type { AgentTestDefinition } from '../loader/types.ts';
 
-/** One assertion: `description` is the statement each source must satisfy, judged by the decide engine; an optional grep runs first and clears a source it does not match. */
+/** One assertion: `description` is the statement each source must satisfy, judged by the decide engine; an optional grep runs first and clears a source it does not match; an optional `assumes` states what must stay true for the assertion to be viable, carried as data that nothing judges. */
 const AssertionSchema = z.strictObject({
 	id: IdSchema,
 	description: TextSchema,
 	error: TextSchema,
-	grep: AgentTestParamSchema.optional()
+	grep: AgentTestParamSchema.optional(),
+	assumes: TextSchema.optional()
 });
 export type AgentTestAssertion = z.infer<typeof AssertionSchema>;
 
