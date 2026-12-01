@@ -6,9 +6,9 @@ import { validConfig } from '../../helpers/fixtures.ts';
 const omit = (field: string): Record<string, unknown> =>
 	Object.fromEntries(Object.entries(validConfig()).filter(([key]) => key !== field));
 
-/** The fixture config with fields of one model section replaced. */
+/** The fixture config with fields of the decision model section replaced. */
 const withModel = (
-	section: 'decision' | 'reasoning',
+	section: 'decision',
 	fields: Record<string, unknown>
 ): Record<string, unknown> => ({
 	...validConfig(),
@@ -30,29 +30,25 @@ describe('validateConfig', () => {
 		expect(validateConfig(validConfig())).toEqual(validConfig());
 	});
 
-	test.each(['decision', 'reasoning'])('the %s model section is required', (section) => {
-		expect(() => validateConfig(omit(section))).toThrow(`${section}: `);
+	test('the decision model section is required', () => {
+		expect(() => validateConfig(omit('decision'))).toThrow('decision: ');
 	});
 
 	test.each([
 		['decision', 'openai'],
-		['decision', 'jev'],
-		['reasoning', 'openai'],
-		['reasoning', 'anthropic']
+		['decision', 'jev']
 	] as const)('the %s section accepts api %s', (section, api) => {
 		expect(validateConfig(withModel(section, { api }))[section].api).toBe(api);
 	});
 
 	test.each([
 		['decision', 'anthropic'],
-		['decision', 'gemini'],
-		['reasoning', 'jev'],
-		['reasoning', 'gemini']
+		['decision', 'gemini']
 	] as const)('the %s section rejects api %s', (section, api) => {
 		expect(() => validateConfig(withModel(section, { api }))).toThrow(`${section}.api: `);
 	});
 
-	describe.each(['decision', 'reasoning'] as const)('the %s model URL', (section) => {
+	describe.each(['decision'] as const)('the %s model URL', (section) => {
 		test.each([
 			'https://api.example.com/v1',
 			'https://localhost:8443/v1',
@@ -85,7 +81,7 @@ describe('validateConfig', () => {
 		});
 	});
 
-	describe.each(['decision', 'reasoning'] as const)('the %s apiKeyEnv', (section) => {
+	describe.each(['decision'] as const)('the %s apiKeyEnv', (section) => {
 		test.each(['DECISION_KEY', '_KEY', 'key2', 'K'])(
 			'accepts the variable name %s',
 			(apiKeyEnv) => {
@@ -124,6 +120,24 @@ describe('validateConfig', () => {
 			extra: true
 		};
 		expect(messageOf(config)).toBe(`select: ${REMOVED}\nassert: ${REMOVED}\nextra: Unknown field`);
+	});
+
+	const NO_REASONING =
+		'reasoning: No longer supported; the decision model judges every assertion, so remove this section';
+
+	test('a reasoning section is rejected, saying the decision model judges every assertion', () => {
+		const reasoning = { ...validConfig().decision, api: 'anthropic', apiKeyEnv: 'REASONING_KEY' };
+		expect(messageOf({ ...validConfig(), reasoning })).toBe(NO_REASONING);
+	});
+
+	test('reasoning, select, and an unknown field are each reported', () => {
+		const config = {
+			...validConfig(),
+			reasoning: validConfig().decision,
+			select: { threshold: 0.5 },
+			extra: true
+		};
+		expect(messageOf(config)).toBe(`${NO_REASONING}\nselect: ${REMOVED}\nextra: Unknown field`);
 	});
 
 	test('a threshold inside a model section is not a removed section: it is an unknown field', () => {

@@ -8,8 +8,8 @@ import { inTempRepo } from '../helpers/git.ts';
 /** The placeholder keys, typed as the child environment `runCli` takes. */
 const KEYS = ENV as Record<string, string>;
 
-/** A `.env` defining both key variables with placeholder values. */
-const DOT_ENV = { '.env': 'DECISION_KEY=fake-decision-key\nREASONING_KEY=fake-reasoning-key\n' };
+/** A `.env` defining the key variable with a placeholder value. */
+const DOT_ENV = { '.env': 'DECISION_KEY=fake-decision-key\n' };
 
 /** The config and the Test `no-todo`, with one source holding a TODO; the decision model at `url`, unreachable by default. */
 const toProject = (url = validConfig().decision.url): Record<string, string> => ({

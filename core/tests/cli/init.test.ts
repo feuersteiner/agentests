@@ -63,36 +63,32 @@ describe('agentests init', () => {
 		await inTempRepo({}, (dir) => {
 			init(dir);
 			const config = parseConfig(readFileSync(join(dir, 'agentests.config.yaml'), 'utf8'));
-			expect(config).toMatchObject({
-				decision: { api: 'openai', apiKeyEnv: 'OPENAI_API_KEY' },
-				reasoning: { api: 'openai', apiKeyEnv: 'OPENAI_API_KEY' }
-			});
-			expect(Object.keys(config).sort()).toEqual(['decision', 'ignore', 'reasoning']);
+			expect(config).toMatchObject({ decision: { api: 'openai', apiKeyEnv: 'OPENAI_API_KEY' } });
+			expect(Object.keys(config).sort()).toEqual(['decision', 'ignore']);
 		});
 	});
 
 	test.each([
-		['openai', 'OPENAI_API_KEY', 'openai', 'OPENAI_API_KEY'],
-		['openai', 'OPENAI_API_KEY', 'anthropic', 'ANTHROPIC_API_KEY'],
-		['jev', 'TYPESAFE_AI_API_KEY', 'openai', 'OPENAI_API_KEY'],
-		['jev', 'TYPESAFE_AI_API_KEY', 'anthropic', 'ANTHROPIC_API_KEY']
-	])(
-		'--decision %s and --reasoning %s write the matching sections',
-		async (decision, decisionKey, reasoning, reasoningKey) => {
-			await inTempRepo({}, (dir) => {
-				const result = init(dir, ['--decision', decision, '--reasoning', reasoning]);
-				expect(result.exitCode).toBe(0);
-				const config = parseConfig(readFileSync(join(dir, 'agentests.config.yaml'), 'utf8'));
-				expect(config.decision).toMatchObject({ api: decision, apiKeyEnv: decisionKey });
-				expect(config.reasoning).toMatchObject({ api: reasoning, apiKeyEnv: reasoningKey });
-			});
-		}
-	);
+		['openai', 'OPENAI_API_KEY'],
+		['jev', 'TYPESAFE_AI_API_KEY']
+	])('--decision %s writes the matching section', async (decision, decisionKey) => {
+		await inTempRepo({}, (dir) => {
+			const result = init(dir, ['--decision', decision]);
+			expect(result.exitCode).toBe(0);
+			const config = parseConfig(readFileSync(join(dir, 'agentests.config.yaml'), 'utf8'));
+			expect(config.decision).toMatchObject({ api: decision, apiKeyEnv: decisionKey });
+		});
+	});
 
 	test.each([
 		['an unknown decision provider', ['--decision', 'nope'], 'Unknown --decision provider "nope"'],
-		['a reasoning-only provider for decision', ['--decision', 'anthropic'], '--decision'],
-		['a decision-only provider for reasoning', ['--reasoning', 'jev'], '--reasoning']
+		['a provider with no decision preset', ['--decision', 'anthropic'], '--decision'],
+		['the removed --reasoning flag', ['--reasoning', 'openai'], 'Unknown flag: "--reasoning"'],
+		[
+			'the removed --reasoning flag beside --decision',
+			['--decision', 'jev', '--reasoning', 'anthropic'],
+			'Unknown flag: "--reasoning"'
+		]
 	])('%s exits 2 and writes nothing', async (_name, args, error) => {
 		await inTempRepo({}, (dir) => {
 			const result = init(dir, args);
@@ -101,6 +97,15 @@ describe('agentests init', () => {
 			expect(existsSync(join(dir, 'agentests.config.yaml'))).toBe(false);
 			expect(existsSync(join(dir, '.agents'))).toBe(false);
 			expect(existsSync(join(dir, HOOK))).toBe(false);
+		});
+	});
+
+	test('--help lists --decision and no --reasoning flag', async () => {
+		await inTempDir({}, (dir) => {
+			const result = init(dir, ['--help']);
+			expect(result.exitCode).toBe(0);
+			expect(result.stdout).toContain('--decision <string>');
+			expect(result.stdout).not.toContain('--reasoning');
 		});
 	});
 
@@ -117,12 +122,12 @@ describe('agentests init', () => {
 
 	test('an existing config is left alone and the template for the chosen providers is printed', async () => {
 		await inTempRepo({ 'agentests.config.yaml': 'custom: true\n' }, (dir) => {
-			const result = init(dir, ['--decision', 'jev', '--reasoning', 'anthropic']);
+			const result = init(dir, ['--decision', 'jev']);
 			expect(result.exitCode).toBe(0);
 			expect(readFileSync(join(dir, 'agentests.config.yaml'), 'utf8')).toBe('custom: true\n');
 			expect(result.stdout).toContain(
 				'agentests.config.yaml exists; left it alone. Add what you need from:\n' +
-					toYaml(toConfig('jev', 'anthropic'))
+					toYaml(toConfig('jev'))
 			);
 		});
 	});
@@ -172,18 +177,14 @@ describe('agentests init', () => {
 	});
 
 	test.each([
-		['openai', 'openai', 'Set OPENAI_API_KEY in .env or the environment.'],
-		['openai', 'anthropic', 'Set OPENAI_API_KEY and ANTHROPIC_API_KEY in .env or the environment.'],
-		['jev', 'openai', 'Set TYPESAFE_AI_API_KEY and OPENAI_API_KEY in .env or the environment.']
-	])(
-		'the key reminder for --decision %s and --reasoning %s names each variable once',
-		async (decision, reasoning, reminder) => {
-			await inTempRepo({}, (dir) => {
-				const result = init(dir, ['--decision', decision, '--reasoning', reasoning]);
-				expect(result.lines.at(-1)).toBe(reminder);
-			});
-		}
-	);
+		['openai', 'Set OPENAI_API_KEY in .env or the environment.'],
+		['jev', 'Set TYPESAFE_AI_API_KEY in .env or the environment.']
+	])('the key reminder for --decision %s names its variable', async (decision, reminder) => {
+		await inTempRepo({}, (dir) => {
+			const result = init(dir, ['--decision', decision]);
+			expect(result.lines.at(-1)).toBe(reminder);
+		});
+	});
 
 	test('the key reminder is printed only when the config was created', async () => {
 		await inTempRepo({ 'agentests.config.yaml': 'custom: true\n' }, (dir) => {

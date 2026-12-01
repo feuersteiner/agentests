@@ -19,27 +19,20 @@ const createOffline = <T>(create: () => T): { created: T; fetches: number } => {
 	}
 };
 
-const settings = { decision: validConfig().decision, reasoning: validConfig().reasoning };
+const settings = { decision: validConfig().decision };
 
 describe('createEngines', () => {
 	test.each([
-		['DECISION_KEY', 'missing', { REASONING_KEY: 'fake-reasoning-key' }],
-		['DECISION_KEY', 'empty', { DECISION_KEY: '', REASONING_KEY: 'fake-reasoning-key' }],
-		[
-			'DECISION_KEY',
-			'whitespace-only',
-			{ DECISION_KEY: '  ', REASONING_KEY: 'fake-reasoning-key' }
-		],
-		['REASONING_KEY', 'missing', { DECISION_KEY: 'fake-decision-key' }],
-		['REASONING_KEY', 'empty', { DECISION_KEY: 'fake-decision-key', REASONING_KEY: '' }],
-		['REASONING_KEY', 'whitespace-only', { DECISION_KEY: 'fake-decision-key', REASONING_KEY: '\t' }]
+		['DECISION_KEY', 'missing', {}],
+		['DECISION_KEY', 'empty', { DECISION_KEY: '' }],
+		['DECISION_KEY', 'whitespace-only', { DECISION_KEY: '  ' }]
 	] as [string, string, AgentTestEnv][])('throws naming %s when it is %s', (variable, _, env) => {
 		expect(() => createEngines(settings, env)).toThrow(`Missing environment variable: ${variable}`);
 	});
 
-	test('returns the four engines without a network request when both keys are present', () => {
+	test('returns the three engines without a network request when the decision key is present', () => {
 		const { created, fetches } = createOffline(() => createEngines(settings, ENV));
-		expect(Object.keys(created).sort()).toEqual(['decide', 'glob', 'grep', 'reason']);
+		expect(Object.keys(created).sort()).toEqual(['decide', 'glob', 'grep']);
 		for (const engine of Object.values(created)) expect(engine).toBeFunction();
 		expect(fetches).toBe(0);
 	});

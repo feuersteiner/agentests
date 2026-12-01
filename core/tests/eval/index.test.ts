@@ -20,7 +20,7 @@ interface EvalRun {
 	calls: EngineCall[];
 }
 
-/** Runs the Test on an eval folder holding `files`, with real scope, select, and assert orchestrators and stub engines: glob and grep real, decide failing every source it judges, reason rejecting. */
+/** Runs the Test on an eval folder holding `files`, with real scope, select, and assert orchestrators and stub engines: glob and grep real, decide failing every source it judges. */
 const runEval = async (
 	files: Record<string, string>,
 	{

@@ -8,7 +8,7 @@
 
 ## Rules
 
-- Never reach a model or any network: stub `decide` and `reason` with `stubEngines` or `StubAgentests`; a CLI run that reaches the decision model points the config at `inDecisionServer`.
+- Never reach a model or any network: stub `decide` with `stubEngines` or `StubAgentests`; a CLI run that reaches the decision model points the config at `inDecisionServer`.
 - Never read `process.env` or the root `.env`; pass explicit environment maps such as `ENV`.
 - Temporary files and repositories live under the OS temp directory, never in the repository; clean up even on failure, through `inTempDir` and `inTempRepo`.
 - Always restore the working directory after changing it.
@@ -60,8 +60,8 @@ await inTempRepo({ 'a.txt': 'a' }, (dir) => {
 
 `fixtures.ts`
 
-- `ENV: AgentTestEnv`: fake values for `DECISION_KEY` and `REASONING_KEY`, the key variables `validConfig` names.
-- `validConfig = (overrides?: Partial<AgentTestConfig>): AgentTestConfig`: `.invalid` model URLs and the loader's default `ignore`.
+- `ENV: AgentTestEnv`: a fake value for `DECISION_KEY`, the key variable `validConfig` names.
+- `validConfig = (overrides?: Partial<AgentTestConfig>): AgentTestConfig`: a `.invalid` decision model URL and the loader's default `ignore`.
 - `validTest = (overrides?: Partial<AgentTestDefinition>): AgentTestDefinition`: id `no-todo`, select glob `src/**/*.ts`, one assertion `no-todo` with grep `TODO` and error `Remove the TODO.`.
 - `toYaml = (value: unknown): string`.
 - `configFile = (overrides?: Partial<AgentTestConfig>): Record<string, string>`: the file map holding `agentests.config.yaml`.
@@ -83,7 +83,7 @@ await expect(engines.decide('text', 'Is it fine?')).rejects.toThrow('no implemen
 
 `agentests.ts`
 
-- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {})`: the real `Agentests` built with `ENV`, so `config` must name `DECISION_KEY` and `REASONING_KEY`; the given engines replace the real ones, `decide` and `reason` not given reject, `glob` and `grep` stay real unless given. Every assertion a source reaches past its `grep` calls `decide`, so a run with findings stubs it.
+- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {})`: the real `Agentests` built with `ENV`, so `config` must name `DECISION_KEY`; the given engines replace the real ones, `decide` not given rejects, `glob` and `grep` stay real unless given. Every assertion a source reaches past its `grep` calls `decide`, so a run with findings stubs it.
 
 ```ts
 await expect(new StubAgentests(validConfig()).run({ kind: 'all' })).rejects.toThrow(

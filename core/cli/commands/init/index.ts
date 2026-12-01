@@ -5,7 +5,7 @@ import { command, type Command } from 'clinguini';
 import { stringify } from 'yaml';
 import { CONFIG_PATH } from '../../../src/loader/index.ts';
 import { TESTS_FOLDER } from '../../config/paths.ts';
-import { DECISION_PROVIDERS, REASONING_PROVIDERS, toConfig } from './presets.ts';
+import { DECISION_PROVIDERS, toConfig } from './presets.ts';
 import type { InitConfig } from './presets.ts';
 import { message } from '../../helpers/error.ts';
 
@@ -66,9 +66,9 @@ const writeHook = (): string => {
 	return `Created ${path}.`;
 };
 
-/** `Set <name> and <name> in .env or the environment.`, each API key variable named once. */
-const toKeyLine = ({ decision, reasoning }: InitConfig): string =>
-	`Set ${[...new Set([decision.apiKeyEnv, reasoning.apiKeyEnv])].join(' and ')} in .env or the environment.`;
+/** `Set <name> in .env or the environment.`, naming the decision model's API key variable. */
+const toKeyLine = ({ decision }: InitConfig): string =>
+	`Set ${decision.apiKeyEnv} in .env or the environment.`;
 
 export const initCommand: Command = command({
 	name: 'init',
@@ -79,20 +79,11 @@ export const initCommand: Command = command({
 			type: 'string',
 			default: 'openai',
 			description: `Decision model provider: ${DECISION_PROVIDERS.join(' or ')}; default openai.`
-		},
-		{
-			name: 'reasoning',
-			type: 'string',
-			default: 'openai',
-			description: `Reasoning model provider: ${REASONING_PROVIDERS.join(' or ')}; default openai.`
 		}
 	],
 	handler: ({ flags }): void => {
 		try {
-			const config = toConfig(
-				toProvider('decision', flags.decision, DECISION_PROVIDERS),
-				toProvider('reasoning', flags.reasoning, REASONING_PROVIDERS)
-			);
+			const config = toConfig(toProvider('decision', flags.decision, DECISION_PROVIDERS));
 			const created = !existsSync(CONFIG_PATH);
 			for (const line of created ? writeConfig(config) : toKeptConfigLines(config))
 				console.log(line);
