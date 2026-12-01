@@ -195,3 +195,42 @@ describe('agentests eval', () => {
 		);
 	});
 });
+
+describe('agentests eval with a gate', () => {
+	/** `no-todo` with a FIXME assertion too, failing a source only when it holds both. */
+	const gated = validTest({
+		gate: [{ fail: ['no-todo', 'no-fixme'] }],
+		assert: [...validTest().assert, ...noFixme.assert]
+	});
+
+	/** Runs `eval` on `gated` with the evals and the decision model failing every source that reaches it. */
+	const evalGated = (evals: Parameters<typeof testFolder>[1]) =>
+		inDecisionServer(0, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(gated, evals) }, (dir) =>
+				runCli(['eval'], { cwd: dir, env: KEYS })
+			)
+		);
+
+	test('exits 0 when the gate decides each outcome as expected, counting the failures it passes as warnings', async () => {
+		const result = await evalGated({
+			both: { expect: 'fail', files: { 'src/a.ts': '// TODO FIXME\n' } },
+			one: { expect: 'pass', files: { 'src/a.ts': '// TODO\n' } }
+		});
+		expect(result.exitCode).toBe(0);
+		expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
+			'no-todo/one  expected pass, got pass, 1 warning(s)'
+		]);
+		expect(result.lines.at(-1)).toBe('2 of 2 eval(s) match.');
+	});
+
+	test('exits 1 when an eval expects fail but no source meets the gate', async () => {
+		const result = await evalGated({
+			one: { expect: 'fail', files: { 'src/a.ts': '// TODO\n' } }
+		});
+		expect(result.exitCode).toBe(1);
+		expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
+			'no-todo/one  expected fail, got pass, 1 warning(s)'
+		]);
+		expect(result.lines.at(-1)).toBe('0 of 1 eval(s) match.');
+	});
+});

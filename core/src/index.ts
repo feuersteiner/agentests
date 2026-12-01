@@ -8,6 +8,7 @@ import type {
 	AgentTestEvalResult,
 	AgentTestEvalsResult
 } from './eval/types.ts';
+import { GateOrchestrator } from './gate/index.ts';
 import { loadDefinitions, loadEvalDefinitions } from './loader/index.ts';
 import type { AgentTestConfig, AgentTestDefinition } from './loader/types.ts';
 import { ScopeOrchestrator } from './scope/index.ts';
@@ -24,6 +25,7 @@ export class Agentests {
 	private readonly scope: ScopeOrchestrator;
 	private readonly select: SelectOrchestrator;
 	private readonly assert: AssertOrchestrator;
+	private readonly gate: GateOrchestrator;
 	private readonly evaluate: EvalOrchestrator;
 
 	constructor(config: AgentTestConfig, env: AgentTestEnv) {
@@ -31,7 +33,8 @@ export class Agentests {
 		this.scope = new ScopeOrchestrator(config.ignore);
 		this.select = new SelectOrchestrator(this.engines);
 		this.assert = new AssertOrchestrator(this.engines);
-		this.evaluate = new EvalOrchestrator(this.scope, this.select, this.assert);
+		this.gate = new GateOrchestrator();
+		this.evaluate = new EvalOrchestrator(this.scope, this.select, this.assert, this.gate);
 	}
 
 	/** Runs every Test, or only the one named `id`, over the sources in scope; one result per Test. */
@@ -54,7 +57,7 @@ export class Agentests {
 		return results;
 	};
 
-	/** Selects the sources one Test inspects, then asserts on them; one failing finding fails the Test, and warnings alone do not. */
+	/** Selects the sources one Test inspects, asserts on them, then lets the Test's gate decide whether it failed: with no gate, one failing finding fails it, and warnings alone do not. */
 	private readonly runTest = async (
 		test: AgentTestDefinition,
 		sources: Source[]
@@ -62,8 +65,7 @@ export class Agentests {
 		console.log(`Test ${test.id}`);
 		const selected = await this.select.run(test.select, sources);
 		const findings = await this.assert.run(test.assert, test.thresholds, selected);
-		const failed = findings.some(({ outcome }) => outcome === 'fail');
-		return { test, failed, findings };
+		return { test, ...this.gate.run(test.gate, findings) };
 	};
 
 	/** Runs one Test on each of its eval folders, one after another. */

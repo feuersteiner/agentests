@@ -4,15 +4,17 @@ import { EnginesConfigSchema } from '../engines/types.ts';
 import { SelectSchema } from '../select/types.ts';
 import { AssertSchema, ThresholdsSchema } from '../assert/types.ts';
 import { OutcomeSchema } from '../eval/types.ts';
+import { GateSchema } from '../gate/types.ts';
 import type { AgentTestEvalDefinition } from '../eval/types.ts';
 
-/** test.yaml at `version: 1`; `thresholds` and each of its fields take their defaults when missing, and the other optional fields have no implicit defaults. */
+/** test.yaml at `version: 1`; `thresholds` and each of its fields take their defaults when missing, and the other optional fields, `gate` and `select`, have no implicit defaults. */
 export const AgentTestSchema = z.strictObject({
 	version: z.literal(1),
 	id: IdSchema,
 	title: TextSchema,
 	description: TextSchema,
 	thresholds: ThresholdsSchema,
+	gate: GateSchema.optional(),
 	select: SelectSchema.optional(),
 	assert: AssertSchema
 });

@@ -1,4 +1,5 @@
 import type { AssertOrchestrator } from '../assert/index.ts';
+import type { GateOrchestrator } from '../gate/index.ts';
 import { EVAL_FILE } from '../loader/index.ts';
 import type { AgentTestDefinition } from '../loader/types.ts';
 import type { ScopeOrchestrator } from '../scope/index.ts';
@@ -10,10 +11,11 @@ export class EvalOrchestrator {
 	constructor(
 		private readonly scope: ScopeOrchestrator,
 		private readonly select: SelectOrchestrator,
-		private readonly assert: AssertOrchestrator
+		private readonly assert: AssertOrchestrator,
+		private readonly gate: GateOrchestrator
 	) {}
 
-	/** The eval with its actual outcome (`skip` when nothing is selected, `fail` on a failing finding, else `pass`, warnings or not), whether it matches the expected outcome, and findings, warnings included. */
+	/** The eval with its actual outcome (`skip` when nothing is selected, `fail` when the Test's gate fails it, which with no gate is on a failing finding, else `pass`, warnings or not), whether it matches the expected outcome, and findings, settled by the gate, warnings included. */
 	public readonly run = async (
 		test: AgentTestDefinition,
 		definition: AgentTestEvalDefinition
@@ -23,11 +25,11 @@ export class EvalOrchestrator {
 			.runFolder(definition.root)
 			.filter((source) => source.path !== EVAL_FILE);
 		const selected = await this.select.run(test.select, sources);
-		const findings = selected.length
-			? await this.assert.run(test.assert, test.thresholds, selected)
-			: [];
-		const fails = findings.some(({ outcome }) => outcome === 'fail');
-		const actual: AgentTestOutcome = !selected.length ? 'skip' : fails ? 'fail' : 'pass';
+		const { failed, findings } = this.gate.run(
+			test.gate,
+			selected.length ? await this.assert.run(test.assert, test.thresholds, selected) : []
+		);
+		const actual: AgentTestOutcome = !selected.length ? 'skip' : failed ? 'fail' : 'pass';
 		const matches = actual === definition.expect;
 		const warnings = findings.filter(({ outcome }) => outcome === 'warn').length;
 		console.log(

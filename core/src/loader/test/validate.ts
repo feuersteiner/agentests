@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { AgentTestSchema } from '../types.ts';
 import type { AgentTestDefinition } from '../types.ts';
+import type { AgentTestGateCondition } from '../../gate/types.ts';
 import { describeIssues } from '../helpers/issues.ts';
 import { globProblems, patterns } from '../helpers/patterns.ts';
 
@@ -57,7 +58,7 @@ const thresholdProblems = (
 	return [`thresholds.warn: Must not exceed thresholds.fail (${fail})`];
 };
 
-/** Problems the schema cannot express: a `warn` threshold above `fail`, after defaults, duplicate assertion ids, invalid regexes, leading `!` globs. */
+/** Problems the schema cannot express: a `warn` threshold above `fail`, after defaults, duplicate assertion ids, gate problems, invalid regexes, leading `!` globs. */
 const testProblems = (test: AgentTestDefinition, value: unknown): string[] => {
 	const ids = new Set<string>();
 	const greps = [
@@ -71,12 +72,43 @@ const testProblems = (test: AgentTestDefinition, value: unknown): string[] => {
 			ids.add(id);
 			return duplicate ? [`assert.${index}.id: Duplicate assertion id`] : [];
 		}),
+		...(test.gate ?? []).flatMap((condition, index) =>
+			gateProblems(`gate.${index}`, condition, ids)
+		),
 		...greps.flatMap(([path, pattern]) =>
 			compiles(pattern) ? [] : [`${path}: Invalid regular expression`]
 		),
 		...globProblems('select.glob', test.select?.glob)
 	];
 };
+
+/** A condition's problems, nested ones included: an id that names no assertion of the Test, and a `count` above the number of assertions, which no source can reach. */
+const gateProblems = (
+	path: string,
+	{ fail, warn, count, and, or }: AgentTestGateCondition,
+	ids: Set<string>
+): string[] => [
+	...unknownIds(`${path}.fail`, fail, ids),
+	...unknownIds(`${path}.warn`, warn, ids),
+	...countProblems(`${path}.count.fail`, count?.fail, ids.size),
+	...countProblems(`${path}.count.warn`, count?.warn, ids.size),
+	...(and ?? []).flatMap((nested, index) => gateProblems(`${path}.and.${index}`, nested, ids)),
+	...(or ?? []).flatMap((nested, index) => gateProblems(`${path}.or.${index}`, nested, ids))
+];
+
+/** A problem for each id given that names no assertion of the Test. */
+const unknownIds = (
+	path: string,
+	given: string | string[] | undefined,
+	ids: Set<string>
+): string[] =>
+	patterns(path, given).flatMap(([at, id]) => (ids.has(id) ? [] : [`${at}: Unknown assertion id`]));
+
+/** A problem when a `count` needs more assertions than the Test has. */
+const countProblems = (path: string, needed: number | undefined, assertions: number): string[] =>
+	needed !== undefined && needed > assertions
+		? [`${path}: Exceeds the number of assertions (${assertions})`]
+		: [];
 
 const compiles = (pattern: string): boolean => {
 	try {

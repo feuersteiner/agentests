@@ -57,16 +57,29 @@ export const LIMITS =
 export const FIELDS = [
 	'## test.yaml',
 	'',
-	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, and an optional `grep`. `thresholds` is optional, with `warn` and `fail`, each a number from 0 to 1 that defaults to 0.25 and 0.75; `warn` must not exceed `fail`.',
+	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, and an optional `grep`. `thresholds` is optional, with `warn` and `fail`, each a number from 0 to 1 that defaults to 0.25 and 0.75; `warn` must not exceed `fail`. `gate` is optional: a nonempty list of conditions, each a map of at least one of `fail` and `warn` (an assertion id of this Test, or a nonempty list of them), `count` (`fail`, `warn`, or both, each a whole number from 1 to the number of assertions), and `and` and `or` (a nonempty list of conditions).',
 	'',
 	'Single-quote patterns, statements, and any text containing a colon followed by a space, which otherwise breaks the YAML. `grep` is a case-sensitive JavaScript regular expression; `^` and `$` match only the ends of the whole content. In a `glob`, `*` stays within one path segment and `**` crosses them.'
 ].join('\n');
 
-/** How `select` and `assert` judge a source, and what `grep` cannot do. */
+/** A gate over the assertions of the example `test.yaml`. */
+export const GATE_EXAMPLE = [
+	'```yaml',
+	'gate:',
+	'  - fail: [no-stack-trace, no-sql]',
+	'  - count: { warn: 3 }',
+	'```'
+].join('\n');
+
+/** How `select`, `assert`, and `gate` judge a source, and what `grep` cannot do. */
 export const RUN = [
 	'## How a Test runs',
 	'',
-	'`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its content. Each selected source then goes through each assertion: its `grep`, when present, clears the source unless it matches; the decision model then scores how likely the source satisfies the `description`, and one minus that score is the failure score. A failure score at or above `thresholds.fail` fails the assertion; at or above `thresholds.warn` and below `fail`, it warns; below `warn`, the source clears it. One failing assertion fails the Test; a warning is printed but fails neither the Test nor an eval.',
+	'`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its content. Each selected source then goes through each assertion: its `grep`, when present, clears the source unless it matches; the decision model then scores how likely the source satisfies the `description`, and one minus that score is the failure score. A failure score at or above `thresholds.fail` fails the assertion; at or above `thresholds.warn` and below `fail`, it warns; below `warn`, the source clears it. Without a `gate`, one failing assertion fails the Test, and a warning is printed but fails neither the Test nor an eval.',
+	'',
+	'A `gate` replaces that rule when the rule itself combines signals, such as two of them together; leave it out otherwise. It is judged on each source on its own, and the Test fails when one of its conditions holds for at least one source. A condition holds when every key in it holds: `fail` when each assertion named fails; `warn` when each one warns or fails; `count` when at least `fail` assertions fail and at least `warn` warn or fail; `and` when every condition in it holds; `or` when at least one does. On a source the gate passes, failures are printed as warnings; on a source it fails with warnings alone, they are printed as failures. This gate fails a source that sends both a stack trace and SQL, or that warns or fails on at least three assertions:',
+	'',
+	GATE_EXAMPLE,
 	'',
 	"So `grep` only narrows the model to suspect content: `grep: 'MIT License'` would send only the files that have the header. To require content, leave `grep` out."
 ].join('\n');
@@ -115,7 +128,7 @@ export const EXAMPLE = [
 
 /** How an eval's outcome is derived, and the example's eval tree. */
 export const EVALS = [
-	'Each eval folder is the root of its own run. Its outcome is `skip` when nothing is selected, `fail` on any failing assertion, else `pass`, with or without warnings.',
+	'Each eval folder is the root of its own run. Its outcome is `skip` when nothing is selected, `fail` when the Test fails (without a `gate`, on any failing assertion), else `pass`, with or without warnings.',
 	'',
 	'```text',
 	'.agents/tests/errors-hide-internals/evals/',

@@ -174,3 +174,75 @@ describe('Agentests.run', () => {
 		});
 	});
 });
+
+/** A Test with a TODO and a FIXME assertion whose gate fails a source only when both reach `level`. */
+const gated = (level: 'fail' | 'warn') =>
+	validTest({
+		id: 'gated',
+		gate: [{ [level]: ['no-todo', 'no-fixme'] }],
+		assert: [
+			...validTest().assert,
+			{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME' }
+		]
+	});
+
+describe('Agentests.run with a gate', () => {
+	test.each<[string, 'fail' | 'warn', number, Record<string, string>, boolean, string[][]]>([
+		[
+			'a failure on a source that does not meet the gate passes the Test, reported as a warning',
+			'fail',
+			0,
+			{ 'src/a.ts': '// TODO' },
+			false,
+			[['src/a.ts', 'no-todo', 'warn']]
+		],
+		[
+			'a source meeting the gate fails the Test',
+			'fail',
+			0,
+			{ 'src/a.ts': '// TODO', 'src/b.ts': '// TODO FIXME' },
+			true,
+			[
+				['src/a.ts', 'no-todo', 'warn'],
+				['src/b.ts', 'no-todo', 'fail'],
+				['src/b.ts', 'no-fixme', 'fail']
+			]
+		],
+		[
+			'two failures on two sources do not meet a gate judged per source',
+			'fail',
+			0,
+			{ 'src/a.ts': '// TODO', 'src/b.ts': '// FIXME' },
+			false,
+			[
+				['src/a.ts', 'no-todo', 'warn'],
+				['src/b.ts', 'no-fixme', 'warn']
+			]
+		],
+		[
+			'warnings meeting a gate of warnings fail the Test, reported as failures',
+			'warn',
+			0.5,
+			{ 'src/a.ts': '// TODO FIXME' },
+			true,
+			[
+				['src/a.ts', 'no-todo', 'fail'],
+				['src/a.ts', 'no-fixme', 'fail']
+			]
+		]
+	])('%s', async (_, level, score, sources, failed, findings) => {
+		await inTempRepo({ ...testFolder(gated(level)), ...sources }, async () => {
+			const [result] = await new StubAgentests(validConfig(), {
+				decide: async () => score
+			}).run({ kind: 'all' });
+			expect(result!.failed).toBe(failed);
+			expect(
+				result!.findings.map(({ source, assertion, outcome }) => [
+					source.path,
+					assertion.id,
+					outcome
+				])
+			).toEqual(findings);
+		});
+	});
+});

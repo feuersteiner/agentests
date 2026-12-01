@@ -247,3 +247,44 @@ describe('agentests run', () => {
 		});
 	});
 });
+
+describe('agentests run with a gate', () => {
+	/** `gated`, failing a source only when it holds both a TODO and a FIXME. */
+	const gated = validTest({
+		id: 'gated',
+		gate: [{ fail: ['todo-free', 'fixme-free'] }],
+		assert: [...noTodo.assert, ...noFixme.assert]
+	});
+
+	/** Runs `run` with only `gated` and the decision model failing every source that reaches it. */
+	const runGated = (sources: Record<string, string>) =>
+		inDecisionServer(0, (url) =>
+			inTempRepo(
+				{
+					...configFile({ decision: { ...validConfig().decision, url } }),
+					...testFolder(gated),
+					...sources
+				},
+				(dir) => runCli(['run'], { cwd: dir, env })
+			)
+		);
+
+	test('exits 0 when no source meets the gate, printing its failures as warnings', async () => {
+		const result = await runGated({ 'src/a.ts': '// TODO\n', 'src/b.ts': '// FIXME\n' });
+		expect(result.exitCode).toBe(0);
+		expect(findingLines(result.lines)).toEqual([
+			'src/a.ts  gated/todo-free  Warning: Remove the TODO.',
+			'src/b.ts  gated/fixme-free  Warning: Remove the FIXME.'
+		]);
+	});
+
+	test('exits 1 when a source meets the gate, printing its findings as failures', async () => {
+		const result = await runGated({ 'src/a.ts': '// TODO\n', 'src/b.ts': '// TODO and FIXME\n' });
+		expect(result.exitCode).toBe(1);
+		expect(findingLines(result.lines)).toEqual([
+			'src/a.ts  gated/todo-free  Warning: Remove the TODO.',
+			'src/b.ts  gated/todo-free  Remove the TODO.',
+			'src/b.ts  gated/fixme-free  Remove the FIXME.'
+		]);
+	});
+});

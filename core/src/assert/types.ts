@@ -50,7 +50,7 @@ export interface AgentTestFinding {
 	outcome: AgentTestFindingOutcome;
 }
 
-/** One Test's outcome in a run: the Test, whether it failed (one failing finding fails it; warnings alone do not), and its findings, warnings included. */
+/** One Test's outcome in a run: the Test, whether it failed (when its gate holds for a source; with no gate, one failing finding fails it and warnings alone do not), and its findings, settled by the gate, warnings included. */
 export interface AgentTestResult {
 	test: AgentTestDefinition;
 	failed: boolean;

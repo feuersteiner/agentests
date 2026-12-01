@@ -213,3 +213,39 @@ describe('Agentests.eval', () => {
 			});
 		});
 });
+
+describe('Agentests.eval with a gate', () => {
+	/** `no-todo` with a FIXME assertion too, failing a source only when both fail. */
+	const gated = validTest({
+		gate: [{ fail: ['no-todo', 'no-fixme'] }],
+		assert: [
+			...validTest().assert,
+			{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME' }
+		]
+	});
+
+	test('gives fail only where a source meets the gate, and pass beside failures that do not', async () => {
+		const files = testFolder(gated, {
+			both: { expect: 'fail', files: { 'src/a.ts': '// TODO FIXME' } },
+			one: { expect: 'pass', files: { 'src/a.ts': '// TODO' } },
+			split: { expect: 'pass', files: { 'src/a.ts': '// TODO', 'src/b.ts': '// FIXME' } },
+			none: { expect: 'skip', files: { 'README.md': 'TODO FIXME' } }
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).eval();
+			expect(
+				result!.evals.map(({ eval: definition, actual, matches, findings }) => ({
+					id: definition.id,
+					actual,
+					matches,
+					outcomes: findings.map(({ outcome }) => outcome)
+				}))
+			).toEqual([
+				{ id: 'both', actual: 'fail', matches: true, outcomes: ['fail', 'fail'] },
+				{ id: 'none', actual: 'skip', matches: true, outcomes: [] },
+				{ id: 'one', actual: 'pass', matches: true, outcomes: ['warn'] },
+				{ id: 'split', actual: 'pass', matches: true, outcomes: ['warn', 'warn'] }
+			]);
+		});
+	});
+});

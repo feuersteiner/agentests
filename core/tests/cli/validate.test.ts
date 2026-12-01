@@ -197,3 +197,25 @@ describe('validate', () => {
 		});
 	});
 });
+
+describe('validate with a gate', () => {
+	test('accepts a gate naming the assertions of its Test', async () => {
+		const gated = testFolder(validTest({ gate: [{ fail: 'no-todo' }] }));
+		await inTempDir({ ...configFile(), ...gated }, (dir) => {
+			const { exitCode, lines } = runCli(['validate'], { cwd: dir });
+			expect(lines).toEqual(['Config and 1 test(s) valid.']);
+			expect(exitCode).toBe(0);
+		});
+	});
+
+	test('exits 2 naming a gate id that is no assertion of the Test', async () => {
+		const gated = testFolder(validTest({ gate: [{ warn: ['no-todo', 'no-fixme'] }] }));
+		await inTempDir({ ...configFile(), ...gated }, (dir) => {
+			const { exitCode, stderr } = runCli(['validate'], { cwd: dir });
+			expect(exitCode).toBe(2);
+			expect(stderr).toContain(
+				'.agents/tests/no-todo/test.yaml\n  gate.0.warn.1: Unknown assertion id\n'
+			);
+		});
+	});
+});

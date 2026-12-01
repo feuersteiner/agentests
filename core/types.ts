@@ -24,6 +24,12 @@ export type {
 	AgentTestThresholds
 } from './src/assert/types.ts';
 export type {
+	AgentTestGate,
+	AgentTestGateCondition,
+	AgentTestGateCount,
+	AgentTestGateResult
+} from './src/gate/types.ts';
+export type {
 	AgentTestEvalDefinition,
 	AgentTestEvalResult,
 	AgentTestEvalsResult,

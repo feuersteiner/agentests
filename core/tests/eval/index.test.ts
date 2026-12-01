@@ -3,12 +3,14 @@ import { AssertOrchestrator } from '../../src/assert/index.ts';
 import { createGlobEngine } from '../../src/engines/glob.ts';
 import { createGrepEngine } from '../../src/engines/grep.ts';
 import { EvalOrchestrator } from '../../src/eval/index.ts';
+import { GateOrchestrator } from '../../src/gate/index.ts';
 import { ScopeOrchestrator } from '../../src/scope/index.ts';
 import { SelectOrchestrator } from '../../src/select/index.ts';
 import { stubEngines } from '../helpers/engines.ts';
 import { testFolder, validConfig, validTest } from '../helpers/fixtures.ts';
 import { inTempDir } from '../helpers/temp.ts';
 import type { EngineCall } from '../helpers/engines.ts';
+import type { AgentTestFindingOutcome } from '../../src/assert/types.ts';
 import type { AgentTestEvalResult, AgentTestOutcome } from '../../src/eval/types.ts';
 import type { AgentTestDefinition } from '../../src/loader/types.ts';
 
@@ -45,7 +47,8 @@ const runEval = async (
 	const orchestrator = new EvalOrchestrator(
 		new ScopeOrchestrator(ignore),
 		new SelectOrchestrator(engines),
-		new AssertOrchestrator(engines)
+		new AssertOrchestrator(engines),
+		new GateOrchestrator()
 	);
 	return inTempDir(testFolder(test, { clean: { expect: expected, files } }), async () => {
 		const result = await orchestrator.run(test, { id: 'clean', root: ROOT, expect: expected });
@@ -184,5 +187,66 @@ describe('EvalOrchestrator', () => {
 		expect(inputsOf(calls, 'glob')).not.toContain(ignored);
 		expect(result.findings).toEqual([]);
 		expect(result.actual).toBe('pass');
+	});
+});
+
+describe('EvalOrchestrator with a gate', () => {
+	/** `no-todo` with a FIXME assertion too, whose gate fails a source only when both reach `level`. */
+	const gated = (level: 'fail' | 'warn'): AgentTestDefinition =>
+		validTest({
+			gate: [{ [level]: ['no-todo', 'no-fixme'] }],
+			assert: [
+				...validTest().assert,
+				{ id: 'no-fixme', description: 'No FIXME.', error: 'Remove the FIXME.', grep: 'FIXME' }
+			]
+		});
+
+	test.each<
+		[
+			string,
+			'fail' | 'warn',
+			number,
+			Record<string, string>,
+			AgentTestOutcome,
+			AgentTestFindingOutcome[]
+		]
+	>([
+		[
+			'a failure that does not meet the gate gives pass',
+			'fail',
+			0,
+			{ 'src/a.ts': '// TODO\n' },
+			'pass',
+			['warn']
+		],
+		[
+			'a source meeting the gate gives fail',
+			'fail',
+			0,
+			{ 'src/a.ts': '// TODO FIXME\n' },
+			'fail',
+			['fail', 'fail']
+		],
+		[
+			'warnings meeting a gate of warnings give fail',
+			'warn',
+			0.5,
+			{ 'src/a.ts': '// TODO FIXME\n' },
+			'fail',
+			['fail', 'fail']
+		],
+		[
+			'nothing selected gives skip, gate or not',
+			'fail',
+			0,
+			{ 'README.md': 'TODO FIXME\n' },
+			'skip',
+			[]
+		]
+	])('%s', async (_, level, score, files, actual, outcomes) => {
+		const { result } = await runEval(files, { test: gated(level), expected: actual, score });
+		expect(result.actual).toBe(actual);
+		expect(result.matches).toBe(true);
+		expect(result.findings.map(({ outcome }) => outcome)).toEqual(outcomes);
 	});
 });
