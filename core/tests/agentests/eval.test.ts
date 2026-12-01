@@ -93,6 +93,34 @@ describe('Agentests.eval', () => {
 		});
 	});
 
+	test('gives pass for an eval whose only findings are warnings, and keeps them in its findings', async () => {
+		const files = testFolder(validTest(), {
+			borderline: { expect: 'pass', files: { 'src/a.ts': '// TODO' } }
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), { decide: async () => 0.5 }).eval();
+			const [evalResult] = result!.evals;
+			expect(evalResult!.actual).toBe('pass');
+			expect(evalResult!.matches).toBe(true);
+			expect(evalResult!.findings.map(({ source, outcome }) => [source.path, outcome])).toEqual([
+				['src/a.ts', 'warn']
+			]);
+		});
+	});
+
+	test("gives fail where the Test's own thresholds make the same score a failure", async () => {
+		const strict = validTest({ thresholds: { warn: 0.1, fail: 0.5 } });
+		const files = testFolder(strict, {
+			borderline: { expect: 'fail', files: { 'src/a.ts': '// TODO' } }
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), { decide: async () => 0.5 }).eval();
+			const [evalResult] = result!.evals;
+			expect(evalResult!.actual).toBe('fail');
+			expect(evalResult!.findings.map(({ outcome }) => outcome)).toEqual(['fail']);
+		});
+	});
+
 	test('gives an empty list of evals for a Test without an evals folder', async () => {
 		await inTempDir(testFolder(validTest()), async () => {
 			const results = await new StubAgentests(validConfig()).eval();

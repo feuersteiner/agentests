@@ -5,6 +5,9 @@ const FULL = `version: 1
 id: no-todo
 title: No TODO
 description: Source files hold no TODO comments.
+thresholds:
+  warn: 0.1
+  fail: 0.9
 select:
   glob:
     - src/**/*.ts
@@ -37,6 +40,7 @@ describe('parseTest', () => {
 			id: 'no-todo',
 			title: 'No TODO',
 			description: 'Source files hold no TODO comments.',
+			thresholds: { warn: 0.1, fail: 0.9 },
 			select: {
 				glob: ['src/**/*.ts', 'lib/**/*.ts'],
 				grep: 'TODO',
@@ -51,6 +55,11 @@ describe('parseTest', () => {
 				}
 			]
 		});
+	});
+
+	test('a test.yaml without thresholds gets the default warn 0.25 and fail 0.75', () => {
+		const text = FULL.replace('thresholds:\n  warn: 0.1\n  fail: 0.9\n', '');
+		expect(parseTest(text).thresholds).toStrictEqual({ warn: 0.25, fail: 0.75 });
 	});
 
 	test.each([

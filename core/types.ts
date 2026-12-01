@@ -19,7 +19,9 @@ export type {
 	AgentTestAssert,
 	AgentTestAssertion,
 	AgentTestFinding,
-	AgentTestResult
+	AgentTestFindingOutcome,
+	AgentTestResult,
+	AgentTestThresholds
 } from './src/assert/types.ts';
 export type {
 	AgentTestEvalDefinition,

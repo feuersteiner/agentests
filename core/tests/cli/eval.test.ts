@@ -63,6 +63,51 @@ describe('agentests eval', () => {
 		);
 	});
 
+	test('exits 0 when the evals match with warnings, printing the warning count of each', async () => {
+		const evals = {
+			clean: MATCHING.clean,
+			borderline: { expect: 'pass' as const, files: { 'src/a.ts': '// TODO\n' } }
+		};
+		await inDecisionServer(0.5, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(validTest(), evals) }, (dir) => {
+				const result = runCli(['eval'], { cwd: dir, env: KEYS });
+				expect(result.exitCode).toBe(0);
+				expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
+					'no-todo/borderline  expected pass, got pass, 1 warning(s)'
+				]);
+				expect(result.lines).toContain('✓ Expected pass, got pass, 1 warning(s)');
+				expect(result.lines.at(-1)).toBe('2 of 2 eval(s) match.');
+			})
+		);
+	});
+
+	test('exits 1 when an eval expecting fail gets only a warning', async () => {
+		const evals = { borderline: { expect: 'fail' as const, files: { 'src/a.ts': '// TODO\n' } } };
+		await inDecisionServer(0.5, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(validTest(), evals) }, (dir) => {
+				const result = runCli(['eval'], { cwd: dir, env: KEYS });
+				expect(result.exitCode).toBe(1);
+				expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
+					'no-todo/borderline  expected fail, got pass, 1 warning(s)'
+				]);
+				expect(result.lines.at(-1)).toBe('0 of 1 eval(s) match.');
+			})
+		);
+	});
+
+	test("the Test's own thresholds turn the same score into a failure", async () => {
+		const strict = validTest({ thresholds: { warn: 0.25, fail: 0.5 } });
+		const evals = { borderline: { expect: 'fail' as const, files: { 'src/a.ts': '// TODO\n' } } };
+		await inDecisionServer(0.5, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(strict, evals) }, (dir) => {
+				const result = runCli(['eval'], { cwd: dir, env: KEYS });
+				expect(result.exitCode).toBe(0);
+				expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([]);
+				expect(result.lines.at(-1)).toBe('1 of 1 eval(s) match.');
+			})
+		);
+	});
+
 	test('runs only the Test named by the id', async () => {
 		const mismatching = { clean: { expect: 'fail' as const, files: MATCHING.clean.files } };
 		const files = {

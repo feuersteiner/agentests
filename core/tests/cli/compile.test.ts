@@ -188,6 +188,15 @@ describe('compile prompts', () => {
 		]);
 	});
 
+	test('toCompilePrompt teaches the warn and fail thresholds with their defaults and the failure score', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain('`thresholds` is optional, with `warn` and `fail`');
+		expect(prompt).toContain('defaults to 0.25 and 0.75');
+		expect(prompt).toContain('one minus that score is the failure score');
+		expect(prompt).toContain('a warning is printed but fails neither the Test nor an eval');
+		expect(prompt).not.toContain('0.5');
+	});
+
 	const prompts: [string, string][] = [
 		['toCompilePrompt', toCompilePrompt('no-todo', RULE)],
 		['toRulePrompt', toRulePrompt('no-todo')],

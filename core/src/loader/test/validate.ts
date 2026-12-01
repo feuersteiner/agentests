@@ -43,14 +43,16 @@ const schemaProblems = (issues: z.core.$ZodIssue[]): string[] =>
 		];
 	});
 
-/** Problems the schema cannot express: duplicate assertion ids, invalid regexes, leading `!` globs. */
+/** Problems the schema cannot express: a `warn` threshold above `fail`, after defaults, duplicate assertion ids, invalid regexes, leading `!` globs. */
 const testProblems = (test: AgentTestDefinition): string[] => {
+	const { warn, fail } = test.thresholds;
 	const ids = new Set<string>();
 	const greps = [
 		...patterns('select.grep', test.select?.grep),
 		...test.assert.flatMap((entry, index) => patterns(`assert.${index}.grep`, entry.grep))
 	];
 	return [
+		...(warn > fail ? [`thresholds.warn: Must not exceed thresholds.fail (${fail})`] : []),
 		...test.assert.flatMap(({ id }, index) => {
 			const duplicate = ids.has(id);
 			ids.add(id);

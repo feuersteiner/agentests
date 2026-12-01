@@ -13,7 +13,7 @@ export class EvalOrchestrator {
 		private readonly assert: AssertOrchestrator
 	) {}
 
-	/** The eval with its actual outcome, whether it matches the expected outcome, and findings. */
+	/** The eval with its actual outcome (`skip` when nothing is selected, `fail` on a failing finding, else `pass`, warnings or not), whether it matches the expected outcome, and findings, warnings included. */
 	public readonly run = async (
 		test: AgentTestDefinition,
 		definition: AgentTestEvalDefinition
@@ -23,10 +23,16 @@ export class EvalOrchestrator {
 			.runFolder(definition.root)
 			.filter((source) => source.path !== EVAL_FILE);
 		const selected = await this.select.run(test.select, sources);
-		const findings = selected.length ? await this.assert.run(test.assert, selected) : [];
-		const actual: AgentTestOutcome = !selected.length ? 'skip' : findings.length ? 'fail' : 'pass';
+		const findings = selected.length
+			? await this.assert.run(test.assert, test.thresholds, selected)
+			: [];
+		const fails = findings.some(({ outcome }) => outcome === 'fail');
+		const actual: AgentTestOutcome = !selected.length ? 'skip' : fails ? 'fail' : 'pass';
 		const matches = actual === definition.expect;
-		console.log(`${matches ? '✓' : '✗'} Expected ${definition.expect}, got ${actual}`);
+		const warnings = findings.filter(({ outcome }) => outcome === 'warn').length;
+		console.log(
+			`${matches ? '✓' : '✗'} Expected ${definition.expect}, got ${actual}${warnings ? `, ${warnings} warning(s)` : ''}`
+		);
 		return { eval: definition, actual, matches, findings };
 	};
 }

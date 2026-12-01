@@ -17,11 +17,12 @@ const toScope = ({ changed, staged, base }: Flags): AgentTestScope => {
 	return { kind: 'all' };
 };
 
-/** One `<path>  <test>/<assertion>  <error>` line per finding, in result order. */
+/** One `<path>  <test>/<assertion>  <error>` line per finding, in result order; a warning's error starts with `Warning: `. */
 const toLines = (results: AgentTestResult[]): string[] =>
 	results.flatMap(({ test, findings }) =>
 		findings.map(
-			({ source, assertion }) => `${source.path}  ${test.id}/${assertion.id}  ${assertion.error}`
+			({ source, assertion, outcome }) =>
+				`${source.path}  ${test.id}/${assertion.id}  ${outcome === 'warn' ? 'Warning: ' : ''}${assertion.error}`
 		)
 	);
 
@@ -38,9 +39,8 @@ export const runCommand: Command = command({
 		try {
 			const scope = toScope(flags);
 			const results = await new Agentests(loadConfig(), process.env).run(scope, params.id);
-			const lines = toLines(results);
-			for (const line of lines) console.log(line);
-			process.exitCode = lines.length ? 1 : 0;
+			for (const line of toLines(results)) console.log(line);
+			process.exitCode = results.some(({ failed }) => failed) ? 1 : 0;
 		} catch (error) {
 			console.error(`Error: ${message(error)}`);
 			process.exitCode = 2;

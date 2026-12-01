@@ -4,7 +4,7 @@ import { stubEngines } from '../helpers/engines.ts';
 import { testFolder, toYaml, validConfig, validTest } from '../helpers/fixtures.ts';
 import { git, inTempRepo } from '../helpers/git.ts';
 import { writeFiles } from '../helpers/temp.ts';
-import type { AgentTestResult } from '../../src/assert/types.ts';
+import type { AgentTestFindingOutcome, AgentTestResult } from '../../src/assert/types.ts';
 import type { AgentTestScope } from '../../src/scope/types.ts';
 
 /** Each result as its Test id and the paths of its findings, in order. */
@@ -40,6 +40,41 @@ describe('Agentests.run', () => {
 			expect(summarize(results)).toEqual([
 				{ id: 'no-fixme', paths: ['src/fixme.ts'] },
 				{ id: 'no-todo', paths: ['src/todo.ts'] }
+			]);
+		});
+	});
+
+	test.each<[string, number, boolean, AgentTestFindingOutcome[]]>([
+		['a failing finding fails it', 0, true, ['fail']],
+		['a warning alone does not fail it', 0.5, false, ['warn']],
+		['a clear source gives no finding', 1, false, []]
+	])('each result says whether the Test failed: %s', async (_, score, failed, outcomes) => {
+		await inTempRepo({ ...testFolder(noTodo), 'src/todo.ts': '// TODO' }, async () => {
+			const [result] = await new StubAgentests(validConfig(), {
+				decide: async () => score
+			}).run({ kind: 'all' });
+			expect(result!.failed).toBe(failed);
+			expect(result!.findings.map(({ outcome }) => outcome)).toEqual(outcomes);
+		});
+	});
+
+	test("each Test's own thresholds judge its findings", async () => {
+		const strict = validTest({ id: 'strict', thresholds: { warn: 0.1, fail: 0.5 } });
+		const lenient = validTest({ id: 'lenient', thresholds: { warn: 0.6, fail: 0.9 } });
+		const files = { ...testFolder(strict), ...testFolder(lenient), 'src/todo.ts': '// TODO' };
+		await inTempRepo(files, async () => {
+			const results = await new StubAgentests(validConfig(), { decide: async () => 0.5 }).run({
+				kind: 'all'
+			});
+			expect(
+				results.map(({ test, failed, findings }) => ({
+					id: test.id,
+					failed,
+					outcomes: findings.map(({ outcome }) => outcome)
+				}))
+			).toEqual([
+				{ id: 'lenient', failed: false, outcomes: [] },
+				{ id: 'strict', failed: true, outcomes: ['fail'] }
 			]);
 		});
 	});

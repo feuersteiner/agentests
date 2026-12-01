@@ -85,6 +85,49 @@ describe('agentests run', () => {
 		});
 	});
 
+	test('exits 0 when every finding only warns, printing each with Warning: before the error', async () => {
+		await inDecisionServer(0.5, async (url) => {
+			const files = { ...toSetup(url), 'src/a.ts': '// TODO and FIXME\n', 'src/b.ts': 'ok\n' };
+			await inTempRepo(files, (dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(0);
+				expect(findingLines(result.lines)).toEqual([
+					'src/a.ts  no-fixme/fixme-free  Warning: Remove the FIXME.',
+					'src/a.ts  no-todo/todo-free  Warning: Remove the TODO.'
+				]);
+			});
+		});
+	});
+
+	test("exits 1 when a Test's own thresholds fail the score another Test only warns on", async () => {
+		const strictFixme = validTest({ ...noFixme, thresholds: { warn: 0.25, fail: 0.5 } });
+		await inDecisionServer(0.5, async (url) => {
+			const files = {
+				...toSetup(url),
+				...testFolder(strictFixme),
+				'src/a.ts': '// TODO and FIXME\n'
+			};
+			await inTempRepo(files, (dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(findingLines(result.lines)).toEqual([
+					fixmeLine('src/a.ts'),
+					'src/a.ts  no-todo/todo-free  Warning: Remove the TODO.'
+				]);
+			});
+		});
+	});
+
+	test('exits 0 with no finding line when the model clears every source', async () => {
+		await inDecisionServer(1, async (url) => {
+			await inTempRepo({ ...toSetup(url), 'src/a.ts': '// TODO and FIXME\n' }, (dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(0);
+				expect(findingLines(result.lines)).toEqual([]);
+			});
+		});
+	});
+
 	test('run <id> runs only the Test with that id', async () => {
 		await withFailingModel(async (setup) => {
 			await inTempRepo({ ...setup, 'src/a.ts': '// TODO and FIXME\n' }, (dir) => {

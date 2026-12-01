@@ -20,18 +20,28 @@ interface EvalRun {
 	calls: EngineCall[];
 }
 
-/** Runs the Test on an eval folder holding `files`, with real scope, select, and assert orchestrators and stub engines: glob and grep real, decide failing every source it judges. */
+/** Runs the Test on an eval folder holding `files`, with real scope, select, and assert orchestrators and stub engines: glob and grep real, decide giving `score`, for every input or by input, by default 0, failing every source it judges. */
 const runEval = async (
 	files: Record<string, string>,
 	{
 		test = validTest(),
 		expected = 'pass',
-		ignore = validConfig().ignore
-	}: { test?: AgentTestDefinition; expected?: AgentTestOutcome; ignore?: string[] } = {}
+		ignore = validConfig().ignore,
+		score = 0
+	}: {
+		test?: AgentTestDefinition;
+		expected?: AgentTestOutcome;
+		ignore?: string[];
+		score?: number | ((input: string) => number);
+	} = {}
 ): Promise<EvalRun> => {
 	const glob = createGlobEngine();
 	const grep = createGrepEngine();
-	const { engines, calls } = stubEngines({ glob, grep, decide: () => 0 });
+	const { engines, calls } = stubEngines({
+		glob,
+		grep,
+		decide: (input) => (typeof score === 'number' ? score : score(input))
+	});
 	const orchestrator = new EvalOrchestrator(
 		new ScopeOrchestrator(ignore),
 		new SelectOrchestrator(engines),
@@ -66,6 +76,45 @@ describe('EvalOrchestrator', () => {
 		const { result } = await runEval({ 'src/a.ts': '// TODO\n', 'src/b.ts': 'ok\n' });
 		expect(result.actual).toBe('fail');
 	});
+
+	test('actual is pass when the only findings are warnings, which the result keeps', async () => {
+		const { result } = await runEval({ 'src/a.ts': '// TODO\n' }, { score: 0.5 });
+		expect(result.actual).toBe('pass');
+		expect(result.matches).toBe(true);
+		expect(result.findings.map(({ source, outcome }) => [source.path, outcome])).toEqual([
+			['src/a.ts', 'warn']
+		]);
+	});
+
+	test('actual is fail when a failing finding sits beside a warning', async () => {
+		const twoAssertions = validTest({
+			assert: [
+				...validTest().assert,
+				{ id: 'no-fixme', description: 'No FIXME.', error: 'Remove the FIXME.', grep: 'FIXME' }
+			]
+		});
+		const files = { 'src/a.ts': '// TODO\n', 'src/b.ts': '// FIXME\n' };
+		const score = (input: string): number => (input.includes('TODO') ? 0.5 : 0);
+		const { result } = await runEval(files, { test: twoAssertions, expected: 'fail', score });
+		expect(result.actual).toBe('fail');
+		expect(result.findings.map(({ source, outcome }) => [source.path, outcome])).toEqual([
+			['src/a.ts', 'warn'],
+			['src/b.ts', 'fail']
+		]);
+	});
+
+	test.each<[string, { warn: number; fail: number }, AgentTestOutcome]>([
+		['fail', { warn: 0.25, fail: 0.5 }, 'fail'],
+		['pass with a warning', { warn: 0.25, fail: 0.75 }, 'pass'],
+		['pass with no finding', { warn: 0.6, fail: 0.75 }, 'pass']
+	])(
+		"the Test's thresholds decide the outcome of a decide score of 0.5: %s",
+		async (_, thresholds, actual) => {
+			const test = validTest({ thresholds });
+			const { result } = await runEval({ 'src/a.ts': '// TODO\n' }, { test, score: 0.5 });
+			expect(result.actual).toBe(actual);
+		}
+	);
 
 	test('actual is pass when something is selected and there is no finding', async () => {
 		const { result, calls } = await runEval({ 'src/a.ts': 'ok\n' });
