@@ -4,7 +4,7 @@ import {
 	toCompilePrompt,
 	toRulePrompt
 } from '../../cli/commands/compile/prompts.ts';
-import { EXAMPLE, toSteps } from '../../cli/commands/compile/sections.ts';
+import { EXAMPLE, GATE_EXAMPLE, toSteps } from '../../cli/commands/compile/sections.ts';
 import { parseTest } from '../../src/loader/index.ts';
 import { runCli } from '../helpers/cli.ts';
 import { testFolder, validTest } from '../helpers/fixtures.ts';
@@ -195,6 +195,31 @@ describe('compile prompts', () => {
 		expect(prompt).toContain('one minus that score is the failure score');
 		expect(prompt).toContain('a warning is printed but fails neither the Test nor an eval');
 		expect(prompt).not.toContain('0.5');
+	});
+
+	test('toCompilePrompt teaches the optional gate, judged per source, and how its keys hold', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain('`gate` is optional: a nonempty list of conditions');
+		expect(prompt).toContain('Without a `gate`, one failing assertion fails the Test');
+		expect(prompt).toContain('It is judged on each source on its own');
+		expect(prompt).toContain('`warn` when each one warns or fails');
+		expect(prompt).toContain(
+			'`count` when at least `fail` assertions fail and at least `warn` warn or fail'
+		);
+		expect(prompt).toContain('On a source the gate passes, failures are printed as warnings');
+		expect(prompt).toContain(GATE_EXAMPLE);
+		expect(prompt).toContain(
+			'`fail` when the Test fails (without a `gate`, on any failing assertion)'
+		);
+	});
+
+	test('the gate in the compile prompt is a valid gate of the example test.yaml', () => {
+		const yaml = EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		const gate = GATE_EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		expect(parseTest(`${yaml}${gate}`).gate).toEqual([
+			{ fail: ['no-stack-trace', 'no-sql'] },
+			{ count: { warn: 3 } }
+		]);
 	});
 
 	const prompts: [string, string][] = [

@@ -288,3 +288,189 @@ describe('validateTest', () => {
 		]);
 	});
 });
+
+/** validTest with the assertions `subject-baits`, `sender-looks-forged`, and `asks-for-money`, and the given gate. */
+const withGate = (gate: unknown): Record<string, unknown> => ({
+	...validTest(),
+	gate,
+	assert: ['subject-baits', 'sender-looks-forged', 'asks-for-money'].map((id) => ({
+		...ASSERTION,
+		id
+	}))
+});
+
+describe('validateTest gate', () => {
+	test('a Test without a gate has none, and no default', () => {
+		expect('gate' in validateTest(validTest())).toBe(false);
+	});
+
+	test.each<[string, unknown]>([
+		[
+			'the issue gate',
+			[
+				{ warn: ['subject-baits', 'sender-looks-forged'] },
+				{ fail: ['sender-looks-forged', 'asks-for-money'] },
+				{ count: { fail: 3, warn: 2 } }
+			]
+		],
+		[
+			'the nested issue gate',
+			[
+				{
+					fail: 'subject-baits',
+					or: [{ warn: 'sender-looks-forged' }, { warn: 'asks-for-money' }]
+				}
+			]
+		],
+		['one id', [{ fail: 'asks-for-money' }]],
+		['count with fail alone', [{ count: { fail: 1 } }]],
+		['count with warn alone, as high as the assertions', [{ count: { warn: 3 } }]],
+		[
+			'every key in one item',
+			[
+				{
+					fail: 'subject-baits',
+					warn: 'asks-for-money',
+					count: { warn: 2 },
+					and: [{ fail: 'asks-for-money' }],
+					or: [{ warn: 'sender-looks-forged' }]
+				}
+			]
+		],
+		['and nested in or nested in and', [{ and: [{ or: [{ and: [{ fail: 'subject-baits' }] }] }] }]]
+	])('%s is accepted and returned as given', (_name, gate) => {
+		expect(problemsOf(withGate(gate))).toEqual([]);
+		expect(validateTest(withGate(gate)).gate).toEqual(gate as never);
+	});
+
+	test.each<[string, unknown, string[]]>([
+		['an empty list', [], ['gate: Expected a nonempty list of conditions']],
+		[
+			'a map instead of a list',
+			{ fail: 'subject-baits' },
+			['gate: Expected a nonempty list of conditions']
+		],
+		['an id instead of a list', 'subject-baits', ['gate: Expected a nonempty list of conditions']],
+		['an empty item', [{}], ['gate.0: Requires one of: fail, warn, count, and, or']],
+		[
+			'an item that is not a map',
+			[null],
+			['gate.0: Invalid input: expected object, received null']
+		],
+		[
+			'an unknown key beside a known one',
+			[{ fail: 'subject-baits', none: 'asks-for-money' }],
+			['gate.0.none: Unknown field']
+		],
+		[
+			'an unknown key alone',
+			[{ fial: 'subject-baits' }],
+			['gate.0.fial: Unknown field', 'gate.0: Requires one of: fail, warn, count, and, or']
+		],
+		[
+			'an empty id list',
+			[{ fail: [] }],
+			['gate.0.fail: Expected a nonempty list of assertion ids']
+		],
+		[
+			'an id that is not text',
+			[{ warn: 3 }],
+			['gate.0.warn: Expected an assertion id or a nonempty list of assertion ids']
+		],
+		[
+			'an id that is not kebab-case',
+			[{ fail: 'Asks_For_Money' }],
+			['gate.0.fail: Expected a lowercase kebab-case id']
+		],
+		['an empty count', [{ count: {} }], ['gate.0.count: Requires fail or warn']],
+		[
+			'a count that is not a map',
+			[{ count: 2 }],
+			['gate.0.count: Invalid input: expected object, received number']
+		],
+		[
+			'a count of 0',
+			[{ count: { fail: 0 } }],
+			['gate.0.count.fail: Expected a whole number of at least 1']
+		],
+		[
+			'a negative count',
+			[{ count: { warn: -1 } }],
+			['gate.0.count.warn: Expected a whole number of at least 1']
+		],
+		[
+			'a fractional count',
+			[{ count: { fail: 1.5 } }],
+			['gate.0.count.fail: Expected a whole number of at least 1']
+		],
+		[
+			'a count as text',
+			[{ count: { warn: '2' } }],
+			['gate.0.count.warn: Expected a whole number of at least 1']
+		],
+		[
+			'an unknown key in count',
+			[{ count: { fail: 1, pass: 1 } }],
+			['gate.0.count.pass: Unknown field']
+		],
+		['an empty and', [{ and: [] }], ['gate.0.and: Expected a nonempty list of conditions']],
+		[
+			'an or that is not a list',
+			[{ or: { fail: 'subject-baits' } }],
+			['gate.0.or: Expected a nonempty list of conditions']
+		],
+		[
+			'an empty item nested in or',
+			[{ or: [{}] }],
+			['gate.0.or.0: Requires one of: fail, warn, count, and, or']
+		],
+		[
+			'a problem nested deep',
+			[{ and: [{ or: [{ count: { fail: 0 } }] }] }],
+			['gate.0.and.0.or.0.count.fail: Expected a whole number of at least 1']
+		]
+	])('%s is rejected', (_name, gate, problems) => {
+		expect(problemsOf(withGate(gate))).toEqual(problems);
+	});
+
+	test.each<[string, unknown, string[]]>([
+		['an id', [{ fail: 'is-spam' }], ['gate.0.fail: Unknown assertion id']],
+		[
+			'ids in a list',
+			[{ warn: ['subject-baits', 'is-spam', 'no-link'] }],
+			['gate.0.warn.1: Unknown assertion id', 'gate.0.warn.2: Unknown assertion id']
+		],
+		[
+			'ids nested in and and or',
+			[{ fail: 'subject-baits' }, { and: [{ or: [{ warn: 'is-spam' }] }, { fail: 'no-link' }] }],
+			['gate.1.and.0.or.0.warn: Unknown assertion id', 'gate.1.and.1.fail: Unknown assertion id']
+		]
+	])(
+		'a gate naming an id that is no assertion of the Test is rejected: %s',
+		(_name, gate, problems) => {
+			expect(problemsOf(withGate(gate))).toEqual(problems);
+		}
+	);
+
+	test('an assertion id of another Test is unknown here', () => {
+		expect(problemsOf({ ...validTest(), gate: [{ fail: 'subject-baits' }] })).toEqual([
+			'gate.0.fail: Unknown assertion id'
+		]);
+	});
+
+	test.each([
+		['fail', [{ count: { fail: 4 } }], 'gate.0.count.fail'],
+		['warn', [{ or: [{ count: { warn: 5 } }] }], 'gate.0.or.0.count.warn']
+	])(
+		'a count above the number of assertions, which no source can reach, is rejected (%s)',
+		(_name, gate, path) => {
+			expect(problemsOf(withGate(gate))).toEqual([`${path}: Exceeds the number of assertions (3)`]);
+		}
+	);
+
+	test('a gate rule problem is reported only once the schema passes', () => {
+		expect(problemsOf({ ...withGate([{ fail: 'is-spam' }]), owner: 'me' })).toEqual([
+			'owner: Unknown field'
+		]);
+	});
+});

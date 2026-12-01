@@ -34,6 +34,7 @@ describe('public exports', () => {
 			'EVAL_FILE',
 			'EvalOrchestrator',
 			'FileSource',
+			'GateOrchestrator',
 			'InMemorySource',
 			'LATEST_VERSION',
 			'ScopeOrchestrator',
