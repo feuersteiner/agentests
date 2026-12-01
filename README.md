@@ -211,6 +211,21 @@ On a source the gate passes, a failing assertion prints as a warning; on a sourc
 warnings alone, they print as failures. So a finding prints without `Warning: ` only where the Test
 fails, and an eval gets `fail` only where a source meets the gate.
 
+A `test.yaml` may also state what it `assumes`, for the whole Test and for any assertion: what must
+stay true for the Test to be viable. Each is text that must not be blank. `run` and `eval` do not
+read it, and nothing judges it yet:
+
+```yaml
+id: brand-voice
+title: Brand voice
+assumes: The company publishes customer-facing copy from this repository.
+assert:
+  - id: no-guarantees
+    description: The text makes no promise of a result.
+    error: Describe the typical result, or link the terms.
+    assumes: Legal forbids result guarantees in marketing copy.
+```
+
 `agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
 a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
 never the key itself. It also sets the `ignore` globs. A model score of 0.5 or more selects a source
