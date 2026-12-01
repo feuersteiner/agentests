@@ -3,23 +3,13 @@ import { AgentTestParamSchema, IdSchema, TextSchema, ThresholdSchema } from '../
 import type { Source } from '../sources/index.ts';
 import type { AgentTestDefinition } from '../loader/types.ts';
 
-/** One escalating assertion running grep, then decide, then reason; at least one is required. */
-const AssertionSchema = z
-	.strictObject({
-		id: IdSchema,
-		description: TextSchema,
-		error: TextSchema,
-		grep: AgentTestParamSchema.optional(),
-		decide: AgentTestParamSchema.optional(),
-		reason: AgentTestParamSchema.optional()
-	})
-	.refine(
-		(assertion) =>
-			assertion.grep !== undefined ||
-			assertion.decide !== undefined ||
-			assertion.reason !== undefined,
-		'Requires grep, decide, or reason'
-	);
+/** One assertion: `description` is the statement each source must satisfy, judged by the decide engine; an optional grep runs first and clears a source it does not match. */
+const AssertionSchema = z.strictObject({
+	id: IdSchema,
+	description: TextSchema,
+	error: TextSchema,
+	grep: AgentTestParamSchema.optional()
+});
 export type AgentTestAssertion = z.infer<typeof AssertionSchema>;
 
 /** The assertions that judge each source a Test inspects; at least one is required. */

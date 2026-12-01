@@ -51,35 +51,35 @@ export const toQuote = (id: string, rule: string): string => {
 
 /** The config and keys the commands need, and who supplies them. */
 export const LIMITS =
-	'Leave `TEST.md` as it is. If the config is missing, ask the person to run `npx agentests init`. `eval` needs the API keys the config names, even for a Test using only `glob` and `grep`; ask the person for a missing one.';
+	'Leave `TEST.md` as it is. If the config is missing, ask the person to run `npx agentests init`. `eval` needs the API keys the config names; ask the person for a missing one.';
 
 /** Its fields, YAML quoting, the regular expression dialect, and glob wildcards. */
 export const FIELDS = [
 	'## test.yaml',
 	'',
-	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, an `error`, and at least one of `grep`, `decide`, `reason`.',
+	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, and an optional `grep`.',
 	'',
-	'Single-quote patterns, criteria, and any text containing a colon followed by a space, which otherwise breaks the YAML. `grep` is a case-sensitive JavaScript regular expression; `^` and `$` match only the ends of the whole content. In a `glob`, `*` stays within one path segment and `**` crosses them.'
+	'Single-quote patterns, statements, and any text containing a colon followed by a space, which otherwise breaks the YAML. `grep` is a case-sensitive JavaScript regular expression; `^` and `$` match only the ends of the whole content. In a `glob`, `*` stays within one path segment and `**` crosses them.'
 ].join('\n');
 
 /** How `select` and `assert` judge a source, and what `grep` cannot do. */
 export const RUN = [
 	'## How a Test runs',
 	'',
-	"`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its content. Each selected source then goes through each assertion's stages in the order `grep`, `decide`, `reason`. `grep` fails when it matches, a model stage when it scores below the config's threshold. The first stage passed clears the source; failing every stage present is a finding.",
+	"`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its content. Each selected source then goes through each assertion: its `grep`, when present, clears the source unless it matches; the decision model then judges the source against the `description`, and a score below the config's threshold is a finding.",
 	'',
-	"So `grep` only catches forbidden content: `grep: 'MIT License'` flags the files that have the header. To require content, use `decide` or `reason` without `grep`."
+	"So `grep` only narrows the model to suspect content: `grep: 'MIT License'` would send only the files that have the header. To require content, leave `grep` out."
 ].join('\n');
 
 /** What the decision model is good at, how to split a rule for it, and what calls cost. */
 export const CRITERIA = [
-	'## One thing per criterion',
+	'## One thing per assertion',
 	'',
-	'`decide` asks a small, fast classifier one yes-or-no question. The model sees only the criterion and one source\'s content, and it judges one observable thing well and a fuzzy concept badly. So do not ask whether a response "reveals internals": ask about each signal separately, one thing per criterion, as the example does.',
+	'The decision model is a small, fast classifier that answers one yes-or-no question: does the source satisfy the `description`? It sees only that statement and one source\'s content, and it judges one observable thing well and a fuzzy concept badly. So do not ask whether a response "reveals internals": ask about each signal separately, one thing per assertion, as the example does.',
 	'',
-	"Conditions that must all hold are one assertion each: any one failing is a finding with that assertion's `error`. Alternatives where any one is enough go in a list inside one `decide`. An exception goes in `select`, in the `grep` that gates the model stage, or in its own narrower criterion, not in a clause added to another.",
+	"Conditions that must all hold are one assertion each: any one failing is a finding with that assertion's `error`. An exception goes in `select`, in the `grep` that gates the model, or in its own narrower assertion, not in a clause added to another.",
 	'',
-	'A criterion states the condition for passing; in `select`, the condition for being selected. `reason` asks the slower reasoning model: keep it for judgments `decide` gets wrong. `glob` and `grep` are local and free, but each model criterion costs one call per source reaching it, so every split adds calls. Narrow with `select`, and put a broad `grep` for the forbidden content ahead of a model stage, which clears its false alarms.'
+	'A `description` states the condition for passing; a `decide` in `select`, the condition for being selected. `glob` and `grep` are local and free, but each assertion costs one model call per source reaching it, so every split adds calls. Narrow with `select`, and put a broad `grep` for the forbidden content ahead of the model, which clears its false alarms.'
 ].join('\n');
 
 /** A valid `test.yaml` that breaks a fuzzy rule into four signals, one assertion each. */
@@ -95,25 +95,21 @@ export const EXAMPLE = [
 	"  glob: 'src/routes/**/*.ts'",
 	'assert:',
 	'  - id: no-stack-trace',
-	'    description: No stack trace.',
+	'    description: No response includes a stack trace.',
 	'    error: Log the stack trace instead.',
 	"    grep: '[Ss]tack'",
-	"    decide: 'No response includes a stack trace.'",
 	'  - id: no-sql',
-	'    description: No SQL.',
+	'    description: No response includes an SQL query.',
 	'    error: Send a generic message instead.',
 	"    grep: 'SQL|[Ss]ql|[Qq]uery|SELECT|INSERT|UPDATE|DELETE'",
-	"    decide: 'No response includes an SQL query.'",
 	'  - id: no-file-path',
-	'    description: No server file path.',
+	'    description: No response includes a server file path.',
 	'    error: Remove the file path.',
 	"    grep: '__dirname|__filename|[Pp]ath|/(home|var|srv|usr|etc)/'",
-	"    decide: 'No response includes a server file path.'",
 	'  - id: no-internal-host',
-	'    description: No internal host.',
+	'    description: No response names an internal host or address.',
 	'    error: Remove the internal host.',
 	"    grep: '[Hh]ost|\\.internal|\\b(10|127|192\\.168)\\.\\d'",
-	"    decide: 'No response names an internal host or address.'",
 	'```'
 ].join('\n');
 
@@ -148,7 +144,7 @@ export const EVALS = [
 export const TEST_MD = [
 	'## TEST.md',
 	'',
-	"Plain language the person can read and correct: a `#` heading, the rule in one or two sentences in their words, where it applies in this repository's terms, and any exceptions. No regular expressions or model criteria.",
+	"Plain language the person can read and correct: a `#` heading, the rule in one or two sentences in their words, where it applies in this repository's terms, and any exceptions. No regular expressions or model statements.",
 	'',
 	'```markdown',
 	'# Error responses hide internals',

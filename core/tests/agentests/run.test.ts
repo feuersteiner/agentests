@@ -14,6 +14,9 @@ const summarize = (results: AgentTestResult[]): { id: string; paths: string[] }[
 		paths: findings.map(({ source }) => source.path)
 	}));
 
+/** A decide stub failing every source that reaches it, as grep-matched sources do. */
+const FAILING = { decide: async () => 0 };
+
 const noTodo = validTest();
 const noFixme = validTest({
 	id: 'no-fixme',
@@ -32,7 +35,7 @@ const twoTests = {
 describe('Agentests.run', () => {
 	test('returns one result per Test, sorted by Test folder name, with its findings', async () => {
 		await inTempRepo(twoTests, async () => {
-			const results = await new StubAgentests(validConfig()).run({ kind: 'all' });
+			const results = await new StubAgentests(validConfig(), FAILING).run({ kind: 'all' });
 			expect(results.map(({ test }) => test)).toEqual([noFixme, noTodo]);
 			expect(summarize(results)).toEqual([
 				{ id: 'no-fixme', paths: ['src/fixme.ts'] },
@@ -43,7 +46,10 @@ describe('Agentests.run', () => {
 
 	test('runs only the Test named by id', async () => {
 		await inTempRepo(twoTests, async () => {
-			const results = await new StubAgentests(validConfig()).run({ kind: 'all' }, 'no-fixme');
+			const results = await new StubAgentests(validConfig(), FAILING).run(
+				{ kind: 'all' },
+				'no-fixme'
+			);
 			expect(summarize(results)).toEqual([{ id: 'no-fixme', paths: ['src/fixme.ts'] }]);
 		});
 	});
@@ -76,7 +82,7 @@ describe('Agentests.run', () => {
 		const assert = 'Is it good?';
 		const definition = validTest({
 			select: { decide: select },
-			assert: [{ id: 'is-good', description: 'Good.', error: 'Make it good.', decide: assert }]
+			assert: [{ id: 'is-good', description: assert, error: 'Make it good.' }]
 		});
 		const { engines, calls } = stubEngines({
 			decide: (input, criteria) =>
@@ -111,7 +117,7 @@ describe('Agentests.run', () => {
 			await inTempRepo(files, async (dir) => {
 				writeFiles(dir, { 'src/staged.ts': '// TODO' });
 				git(dir, 'add', 'src/staged.ts');
-				const results = await new StubAgentests(validConfig()).run(scope);
+				const results = await new StubAgentests(validConfig(), FAILING).run(scope);
 				expect(summarize(results)).toEqual([{ id: 'no-todo', paths }]);
 			});
 		}
@@ -128,7 +134,7 @@ describe('Agentests.run', () => {
 			'src/a.ts': '// TODO'
 		};
 		await inTempRepo(files, async () => {
-			const results = await new StubAgentests(config).run({ kind: 'all' });
+			const results = await new StubAgentests(config, FAILING).run({ kind: 'all' });
 			expect(summarize(results)).toEqual([{ id: 'no-todo', paths }]);
 		});
 	});

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { runCli } from '../helpers/cli.ts';
-import { ENV, configFile, testFolder, validTest } from '../helpers/fixtures.ts';
+import { inDecisionServer } from '../helpers/decisions.ts';
+import { ENV, configFile, testFolder, validConfig, validTest } from '../helpers/fixtures.ts';
 import { inTempDir } from '../helpers/temp.ts';
 import { inTempRepo } from '../helpers/git.ts';
 
@@ -10,12 +11,15 @@ const KEYS = ENV as Record<string, string>;
 /** A `.env` defining both key variables with placeholder values. */
 const DOT_ENV = { '.env': 'DECISION_KEY=fake-decision-key\nREASONING_KEY=fake-reasoning-key\n' };
 
-/** The config and the glob and grep only Test `no-todo`, with one source holding a TODO. */
-const PROJECT = {
-	...configFile(),
+/** The config and the Test `no-todo`, with one source holding a TODO; the decision model at `url`, unreachable by default. */
+const toProject = (url = validConfig().decision.url): Record<string, string> => ({
+	...configFile({ decision: { ...validConfig().decision, url } }),
 	...testFolder(validTest()),
 	'src/a.ts': '// TODO: finish\n'
-};
+});
+
+/** The project for the runs that stop before the decision model. */
+const PROJECT = toProject();
 
 /** The finding `run` prints for `PROJECT`, proof that it got past building the engines. */
 const FINDING = 'src/a.ts  no-todo/no-todo  Remove the TODO.';
@@ -51,12 +55,14 @@ describe('agentests entry', () => {
 	});
 
 	test('run reads the key variables from the .env of the working directory', async () => {
-		await inTempRepo({ ...PROJECT, ...DOT_ENV }, (dir) => {
-			const result = runCli(['run'], { cwd: dir });
-			expect(result.stderr).toBe('');
-			expect(result.lines).toContain(FINDING);
-			expect(result.exitCode).toBe(1);
-		});
+		await inDecisionServer(0, (url) =>
+			inTempRepo({ ...toProject(url), ...DOT_ENV }, (dir) => {
+				const result = runCli(['run'], { cwd: dir });
+				expect(result.stderr).toBe('');
+				expect(result.lines).toContain(FINDING);
+				expect(result.exitCode).toBe(1);
+			})
+		);
 	});
 
 	test('run exits 2 naming the missing variable with no .env and no variables', async () => {
@@ -76,11 +82,13 @@ describe('agentests entry', () => {
 	});
 
 	test('run proceeds without a .env when the variables are in the environment', async () => {
-		await inTempRepo(PROJECT, (dir) => {
-			const result = runCli(['run'], { cwd: dir, env: KEYS });
-			expect(result.stderr).toBe('');
-			expect(result.lines).toContain(FINDING);
-			expect(result.exitCode).toBe(1);
-		});
+		await inDecisionServer(0, (url) =>
+			inTempRepo(toProject(url), (dir) => {
+				const result = runCli(['run'], { cwd: dir, env: KEYS });
+				expect(result.stderr).toBe('');
+				expect(result.lines).toContain(FINDING);
+				expect(result.exitCode).toBe(1);
+			})
+		);
 	});
 });

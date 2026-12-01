@@ -8,7 +8,7 @@
 
 ## Rules
 
-- Never reach a model or any network: stub `decide` and `reason` with `stubEngines` or `StubAgentests`.
+- Never reach a model or any network: stub `decide` and `reason` with `stubEngines` or `StubAgentests`; a CLI run that reaches the decision model points the config at `inDecisionServer`.
 - Never read `process.env` or the root `.env`; pass explicit environment maps such as `ENV`.
 - Temporary files and repositories live under the OS temp directory, never in the repository; clean up even on failure, through `inTempDir` and `inTempRepo`.
 - Always restore the working directory after changing it.
@@ -83,11 +83,30 @@ await expect(engines.decide('text', 'Is it fine?')).rejects.toThrow('no implemen
 
 `agentests.ts`
 
-- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {})`: the real `Agentests` built with `ENV`, so `config` must name `DECISION_KEY` and `REASONING_KEY`; the given engines replace the real ones, `decide` and `reason` not given reject, `glob` and `grep` stay real unless given.
+- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {})`: the real `Agentests` built with `ENV`, so `config` must name `DECISION_KEY` and `REASONING_KEY`; the given engines replace the real ones, `decide` and `reason` not given reject, `glob` and `grep` stay real unless given. Every assertion a source reaches past its `grep` calls `decide`, so a run with findings stubs it.
 
 ```ts
-const tests = new StubAgentests(validConfig(), { decide: async () => 0 });
-await expect(tests.run({ kind: 'all' })).rejects.toThrow('reason is not stubbed');
+await expect(new StubAgentests(validConfig()).run({ kind: 'all' })).rejects.toThrow(
+	'decide is not stubbed'
+);
+const results = await new StubAgentests(validConfig(), { decide: async () => 0 }).run({
+	kind: 'all'
+});
+```
+
+`decisions.ts`
+
+- `inDecisionServer = async <T>(probability: number, run: (url: string) => T | Promise<T>): Promise<T>`: runs with the base URL, on `localhost`, of a stub of the OpenAI decisions endpoint answering every question with `probability`, then always stops it. It runs in a child process, since `runCli` blocks the test's own; a config whose `decision.url` is that URL lets the built CLI reach `decide` without a model or the network.
+
+```ts
+await inDecisionServer(0, (url) =>
+	inTempRepo(
+		{ ...configFile({ decision: { ...validConfig().decision, url } }), 'src/a.ts': '// TODO\n' },
+		(dir) => {
+			expect(runCli(['run'], { cwd: dir, env: KEYS }).exitCode).toBe(1);
+		}
+	)
+);
 ```
 
 `cli.ts`

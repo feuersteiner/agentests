@@ -4,7 +4,8 @@ import {
 	toCompilePrompt,
 	toRulePrompt
 } from '../../cli/commands/compile/prompts.ts';
-import { toSteps } from '../../cli/commands/compile/sections.ts';
+import { EXAMPLE, toSteps } from '../../cli/commands/compile/sections.ts';
+import { parseTest } from '../../src/loader/index.ts';
 import { runCli } from '../helpers/cli.ts';
 import { testFolder, validTest } from '../helpers/fixtures.ts';
 import { inTempDir } from '../helpers/temp.ts';
@@ -174,6 +175,17 @@ describe('compile prompts', () => {
 		expect(steps[2]).toContain('Choose an id, `<id>` below');
 		expect(steps[3]).toContain('`.agents/tests/<id>/TEST.md`');
 		expect(steps[4]).toContain('`npx agentests compile <id>`');
+	});
+
+	test('the example test.yaml in the compile prompt is a valid Test whose descriptions are the statements', () => {
+		const yaml = EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		const definition = parseTest(yaml);
+		expect(definition.assert.map(({ description }) => description)).toEqual([
+			'No response includes a stack trace.',
+			'No response includes an SQL query.',
+			'No response includes a server file path.',
+			'No response names an internal host or address.'
+		]);
 	});
 
 	const prompts: [string, string][] = [
