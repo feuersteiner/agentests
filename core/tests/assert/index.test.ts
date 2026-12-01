@@ -106,6 +106,47 @@ describe('AssertOrchestrator.run', () => {
 		}
 	);
 
+	test.each<[number, number, number, AgentTestFindingOutcome | undefined]>([
+		[0.1, 0.2, 0.8, 'fail'],
+		[0.1, 0.2, 0.9, 'warn'],
+		[0.45, 0.9, 0.55, 'warn'],
+		[0.25, 0.66, 0.34, 'fail']
+	])(
+		'with warn %p and fail %p, decide scoring %p gives %p: a failure score exactly on a threshold reaches it',
+		async (warn, fail, score, outcome) => {
+			const { engines } = stubEngines({ decide: () => score });
+			const findings = await toOrchestrator(engines).run([toAssertion()], { warn, fail }, [source]);
+			expect(findings.map((finding) => finding.outcome)).toEqual(outcome ? [outcome] : []);
+		}
+	);
+
+	test('every two-decimal threshold and decide score give the outcome hundredths arithmetic gives', async () => {
+		/** The outcome in whole hundredths: the failure score 100 - score against each threshold. */
+		const expected = (warn: number, fail: number, score: number): string =>
+			100 - score >= fail ? 'fail' : 100 - score >= warn ? 'warn' : 'clear';
+		const hundredths = Array.from({ length: 101 }, (_, index) => index);
+		const sources = hundredths.map((score) => new InMemorySource(`${score}.ts`, String(score)));
+		const { engines } = stubEngines({ decide: (input) => Number(input) / 100 });
+		const orchestrator = toOrchestrator(engines);
+		const mismatches: string[] = [];
+		// Each threshold value once as `fail` (with `warn` 0) and once as `warn` (with `fail` 1), against every score.
+		const cases = hundredths.flatMap((threshold): [number, number][] => [
+			[0, threshold],
+			[threshold, 100]
+		]);
+		for (const [warn, fail] of cases) {
+			const thresholds = { warn: warn / 100, fail: fail / 100 };
+			const findings = await orchestrator.run([toAssertion()], thresholds, sources);
+			const outcomes = new Map(findings.map(({ source, outcome }) => [source.path, outcome]));
+			for (const score of hundredths) {
+				const actual = outcomes.get(`${score}.ts`) ?? 'clear';
+				if (actual !== expected(warn, fail, score))
+					mismatches.push(`warn ${warn} fail ${fail} score ${score}: ${actual}`);
+			}
+		}
+		expect(mismatches).toEqual([]);
+	});
+
 	test('a source grep clears gives no finding, whatever the thresholds', async () => {
 		const { engines, calls } = stubEngines({ grep: () => 0, decide: () => 0 });
 		const thresholds = { warn: 0, fail: 0 };

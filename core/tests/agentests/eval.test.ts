@@ -121,6 +121,19 @@ describe('Agentests.eval', () => {
 		});
 	});
 
+	test('gives fail for a failure score exactly on the fail threshold, loaded from test.yaml', async () => {
+		const files = testFolder(validTest({ thresholds: { warn: 0.1, fail: 0.2 } }), {
+			boundary: { expect: 'fail', files: { 'src/a.ts': '// TODO' } }
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), { decide: async () => 0.8 }).eval();
+			const [evalResult] = result!.evals;
+			expect(evalResult!.actual).toBe('fail');
+			expect(evalResult!.matches).toBe(true);
+			expect(evalResult!.findings.map(({ outcome }) => outcome)).toEqual(['fail']);
+		});
+	});
+
 	test('gives an empty list of evals for a Test without an evals folder', async () => {
 		await inTempDir(testFolder(validTest()), async () => {
 			const results = await new StubAgentests(validConfig()).eval();

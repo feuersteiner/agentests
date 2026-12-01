@@ -8,13 +8,25 @@ import type {
 	AgentTestThresholds
 } from './types.ts';
 
-/** The outcome of a failure score: `fail` at or above `fail`, `warn` at or above `warn` and below `fail`, undefined (clear) below `warn`. */
+/** Scores and thresholds compare in billionths: 1 is this many units. */
+const UNITS = 1e9;
+
+/**
+ * A score or threshold as a whole number of billionths, rounded to the nearest, so the comparison
+ * is exact for every value with up to nine decimals, such as a model's two-decimal probability or a
+ * threshold written in `test.yaml`; a value with more decimals counts as its nearest billionth.
+ * One minus a float would miss its threshold instead: 1 - 0.8 falls just below 0.2.
+ */
+const toUnits = (value: number): number => Math.round(value * UNITS);
+
+/** The outcome of a decide score, through its failure score, one minus it: `fail` at or above `fail`, `warn` at or above `warn` and below `fail`, undefined (clear) below `warn`; compared in billionths. */
 const toOutcome = (
-	score: number,
+	decide: number,
 	{ warn, fail }: AgentTestThresholds
 ): AgentTestFindingOutcome | undefined => {
-	if (score >= fail) return 'fail';
-	if (score >= warn) return 'warn';
+	const failure = UNITS - toUnits(decide);
+	if (failure >= toUnits(fail)) return 'fail';
+	if (failure >= toUnits(warn)) return 'warn';
 	return undefined;
 };
 
@@ -49,14 +61,14 @@ export class AssertOrchestrator {
 		return findings;
 	};
 
-	/** The source's outcome on the assertion: grep first, then the decide score on the description as a failure score; a source grep clears never reaches the model. A failure or warning is logged. */
+	/** The source's outcome on the assertion: grep first, then the decide score on the description, through its failure score; a source grep clears never reaches the model. A failure or warning is logged. */
 	private readonly judge = async (
 		source: Source,
 		assertion: AgentTestAssertion,
 		thresholds: AgentTestThresholds
 	): Promise<AgentTestFindingOutcome | undefined> => {
 		if (!(await this.failsGrep(source, assertion))) return undefined;
-		const outcome = toOutcome(await this.failureScore(source, assertion), thresholds);
+		const outcome = toOutcome(await this.decideScore(source, assertion), thresholds);
 		if (outcome === 'fail') console.log(`${source.path} has failed ${assertion.id}`);
 		if (outcome === 'warn') console.log(`${source.path} has warned on ${assertion.id}`);
 		return outcome;
@@ -71,9 +83,9 @@ export class AssertOrchestrator {
 		return (await this.engines.grep(source.open(), grep)) > 0;
 	};
 
-	/** One minus the decide score, which is how likely the content satisfies the assertion's description. */
-	private readonly failureScore = async (
+	/** The decide score: how likely the content satisfies the assertion's description. */
+	private readonly decideScore = async (
 		source: Source,
 		{ description }: AgentTestAssertion
-	): Promise<number> => 1 - (await this.engines.decide(source.open(), description));
+	): Promise<number> => this.engines.decide(source.open(), description);
 }

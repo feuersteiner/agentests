@@ -27,7 +27,8 @@ const ThresholdSchema = z
 /**
  * When an assertion fails or warns. The failure score is one minus the decide score, which is how
  * likely the source satisfies the `description`. A failure score at or above `fail` fails; at or
- * above `warn` and below `fail`, warns; below `warn`, clears. Each threshold defaults on its own,
+ * above `warn` and below `fail`, warns; below `warn`, clears. The assert orchestrator compares in
+ * billionths, exactly for values with up to nine decimals. Each threshold defaults on its own,
  * `warn` to 0.25 and `fail` to 0.75, and a missing `thresholds` takes both; the loader rejects a
  * `warn` above `fail`.
  */

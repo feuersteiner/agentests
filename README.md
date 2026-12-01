@@ -168,10 +168,10 @@ invalid file.
 
 The model scores how likely a source satisfies an assertion's `description`; one minus that score is
 the failure score. A failure score at or above `fail` fails the assertion, at or above `warn` and
-below `fail` warns, and below `warn` clears: a warning is for a fuzzy case. One failing assertion
-fails the Test and the run; a warning alone fails neither, and an eval whose only findings are
-warnings gets `pass`. A `test.yaml` may set either threshold, from 0 to 1, with `warn` at most
-`fail`; each one left out takes its default, shown here:
+below `fail` warns, and below `warn` clears: a warning is for a fuzzy case. The comparison is exact
+to nine decimals. One failing assertion fails the Test and the run; a warning alone fails neither,
+and an eval whose only findings are warnings gets `pass`. A `test.yaml` may set either threshold,
+from 0 to 1, with `warn` at most `fail`; each one left out takes its default, shown here:
 
 ```yaml
 thresholds:
