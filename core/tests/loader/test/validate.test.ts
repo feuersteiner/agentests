@@ -146,6 +146,75 @@ describe('validateTest', () => {
 		]);
 	});
 
+	test.each<[string, unknown, { warn: number; fail: number }]>([
+		['missing', undefined, { warn: 0.25, fail: 0.75 }],
+		['an empty object', {}, { warn: 0.25, fail: 0.75 }],
+		['only warn', { warn: 0.1 }, { warn: 0.1, fail: 0.75 }],
+		['only fail', { fail: 0.9 }, { warn: 0.25, fail: 0.9 }],
+		['both', { warn: 0.4, fail: 0.6 }, { warn: 0.4, fail: 0.6 }],
+		['warn equal to fail', { warn: 0.5, fail: 0.5 }, { warn: 0.5, fail: 0.5 }],
+		['the range ends', { warn: 0, fail: 1 }, { warn: 0, fail: 1 }]
+	])(
+		'thresholds %s gives %p, each missing one taking its default',
+		(_name, thresholds, expected) => {
+			const value = JSON.parse(JSON.stringify({ ...validTest(), thresholds })) as unknown;
+			expect(validateTest(value).thresholds).toStrictEqual(expected);
+		}
+	);
+
+	test.each([
+		['warn below 0', { warn: -0.1 }, 'thresholds.warn'],
+		['warn above 1', { warn: 1.1, fail: 1 }, 'thresholds.warn'],
+		['fail below 0', { warn: 0, fail: -1 }, 'thresholds.fail'],
+		['fail above 1', { fail: 2 }, 'thresholds.fail'],
+		['warn as text', { warn: '0.25' }, 'thresholds.warn'],
+		['fail as null', { fail: null }, 'thresholds.fail'],
+		['fail infinite', { fail: Infinity }, 'thresholds.fail']
+	])('a threshold out of 0 to 1 or not a number is rejected (%s)', (_name, thresholds, path) => {
+		expect(problemsOf({ ...validTest(), thresholds })).toEqual([
+			`${path}: Expected a number from 0 to 1`
+		]);
+	});
+
+	test.each([
+		['a number', 0.5],
+		['a list', [0.25, 0.75]],
+		['null', null]
+	])('thresholds as %s is rejected', (_name, thresholds) => {
+		const problems = problemsOf({ ...validTest(), thresholds });
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toStartWith('thresholds: ');
+	});
+
+	test('an unknown field in thresholds is rejected', () => {
+		expect(problemsOf({ ...validTest(), thresholds: { warn: 0.2, block: 0.9 } })).toEqual([
+			'thresholds.block: Unknown field'
+		]);
+	});
+
+	test.each([
+		[
+			'both given',
+			{ warn: 0.8, fail: 0.6 },
+			'thresholds.warn: Must not exceed thresholds.fail (0.6)'
+		],
+		[
+			'warn above the default fail',
+			{ warn: 0.9 },
+			'thresholds.warn: Must not exceed fail, which defaults to 0.75; set fail too'
+		],
+		[
+			'fail below the default warn',
+			{ fail: 0.2 },
+			'thresholds.fail: Must not be below warn, which defaults to 0.25; set warn too'
+		]
+	])(
+		'a warn above fail is rejected (%s), at the threshold written, naming a default it is compared with',
+		(_name, thresholds, problem) => {
+			expect(problemsOf({ ...validTest(), thresholds })).toEqual([problem]);
+		}
+	);
+
 	test('a duplicate assertion id is rejected at the repeat', () => {
 		const assert = [ASSERTION, { ...ASSERTION, id: 'other' }, ASSERTION];
 		expect(problemsOf({ ...validTest(), assert })).toEqual(['assert.2.id: Duplicate assertion id']);

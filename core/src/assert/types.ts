@@ -16,14 +16,43 @@ export type AgentTestAssertion = z.infer<typeof AssertionSchema>;
 export const AssertSchema = z.array(AssertionSchema).min(1);
 export type AgentTestAssert = z.infer<typeof AssertSchema>;
 
-/** One assertion that one source fails. */
+const THRESHOLD_RANGE = 'Expected a number from 0 to 1';
+
+/** One threshold on the failure score, from 0 to 1 inclusive. */
+const ThresholdSchema = z
+	.number({ error: THRESHOLD_RANGE })
+	.min(0, { error: THRESHOLD_RANGE })
+	.max(1, { error: THRESHOLD_RANGE });
+
+/**
+ * When an assertion fails or warns. The failure score is one minus the decide score, which is how
+ * likely the source satisfies the `description`. A failure score at or above `fail` fails; at or
+ * above `warn` and below `fail`, warns; below `warn`, clears. The assert orchestrator compares in
+ * billionths, exactly for values with up to nine decimals. Each threshold defaults on its own,
+ * `warn` to 0.25 and `fail` to 0.75, and a missing `thresholds` takes both; the loader rejects a
+ * `warn` above `fail`.
+ */
+export const ThresholdsSchema = z
+	.strictObject({
+		warn: ThresholdSchema.default(0.25),
+		fail: ThresholdSchema.default(0.75)
+	})
+	.prefault({});
+export type AgentTestThresholds = z.infer<typeof ThresholdsSchema>;
+
+/** What a source gets on an assertion it does not clear: a failure, or only a warning. */
+export type AgentTestFindingOutcome = 'fail' | 'warn';
+
+/** One assertion that one source fails or warns on. */
 export interface AgentTestFinding {
 	source: Source;
 	assertion: AgentTestAssertion;
+	outcome: AgentTestFindingOutcome;
 }
 
-/** One Test's outcome in a run: the Test and the findings against it. */
+/** One Test's outcome in a run: the Test, whether it failed (one failing finding fails it; warnings alone do not), and its findings, warnings included. */
 export interface AgentTestResult {
 	test: AgentTestDefinition;
+	failed: boolean;
 	findings: AgentTestFinding[];
 }

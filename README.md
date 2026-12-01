@@ -85,8 +85,8 @@ assert:
 ```
 
 Your agent also writes evals: tiny repositories, each with files at their real paths and the
-outcome it expects, `fail` for a finding, `pass` for no finding, `skip` when nothing is selected.
-The near misses carry the proof:
+outcome it expects, `fail` for a failing assertion, `pass` for none, `skip` when nothing is
+selected. The near misses carry the proof:
 
 ```text
 .agents/tests/brand-voice/evals/
@@ -160,13 +160,29 @@ Run each command as `npx agentests <command>`; an `[id]` names one Test, without
 - `eval [id]`: runs each eval folder as its own repository and reports whether it matches.
 - `run [id]`: checks the whole repository, or only `--changed`, `--staged`, or `--base <ref>` files.
 
-A finding prints as `<path>  <test>/<assertion>  <error>`. Exit codes: `0` clean, `1` findings or
-an eval mismatch, `2` a setup error such as a missing key, no Tests, or an invalid file.
+A finding prints as `<path>  <test>/<assertion>  <error>`, and a warning as
+`<path>  <test>/<assertion>  Warning: <error>`. `eval` prints each eval that does not match or has
+warnings, ending the line with `, <n> warning(s)`. Exit codes: `0` clean or only warnings, `1` a
+failing assertion or an eval mismatch, `2` a setup error such as a missing key, no Tests, or an
+invalid file.
+
+The model scores how likely a source satisfies an assertion's `description`; one minus that score is
+the failure score. A failure score at or above `fail` fails the assertion, at or above `warn` and
+below `fail` warns, and below `warn` clears: a warning is for a fuzzy case. The comparison is exact
+to nine decimals. One failing assertion fails the Test and the run; a warning alone fails neither,
+and an eval whose only findings are warnings gets `pass`. A `test.yaml` may set either threshold,
+from 0 to 1, with `warn` at most `fail`; each one left out takes its default, shown here:
+
+```yaml
+thresholds:
+  warn: 0.25
+  fail: 0.75
+```
 
 `agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
 a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
 never the key itself. It also sets the `ignore` globs. A model score of 0.5 or more selects a source
-and clears an assertion. Providers: OpenAI (`OPENAI_API_KEY`) or Jev by typesafe.ai
+for a `select` `decide`. Providers: OpenAI (`OPENAI_API_KEY`) or Jev by typesafe.ai
 (`TYPESAFE_AI_API_KEY`). The CLI loads `.env` without overriding variables already set; `run` and
 `eval` need the key the config names.
 
@@ -178,8 +194,9 @@ import { Agentests, loadConfig } from 'agentests';
 const results = await new Agentests(loadConfig(), process.env).run({ kind: 'staged' });
 ```
 
-Each result is a Test with its findings, and the types are under `agentests/types`. The library
-never reads `.env` or `process.env` itself: pass the environment in.
+Each result is a Test, whether it failed, and its findings, each with its `outcome`, `fail` or
+`warn`; the types are under `agentests/types`. The library never reads `.env` or `process.env`
+itself: pass the environment in.
 
 ## Repository structure
 

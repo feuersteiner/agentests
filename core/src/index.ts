@@ -54,15 +54,16 @@ export class Agentests {
 		return results;
 	};
 
-	/** Selects the sources one Test inspects, then asserts on them. */
+	/** Selects the sources one Test inspects, then asserts on them; one failing finding fails the Test, and warnings alone do not. */
 	private readonly runTest = async (
 		test: AgentTestDefinition,
 		sources: Source[]
 	): Promise<AgentTestResult> => {
 		console.log(`Test ${test.id}`);
 		const selected = await this.select.run(test.select, sources);
-		const findings = await this.assert.run(test.assert, selected);
-		return { test, findings };
+		const findings = await this.assert.run(test.assert, test.thresholds, selected);
+		const failed = findings.some(({ outcome }) => outcome === 'fail');
+		return { test, failed, findings };
 	};
 
 	/** Runs one Test on each of its eval folders, one after another. */

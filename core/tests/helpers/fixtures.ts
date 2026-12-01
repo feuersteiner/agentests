@@ -1,6 +1,6 @@
 import { stringify } from 'yaml';
 import { CONFIG_PATH, EVAL_FILE } from '../../src/loader/index.ts';
-import { AgentTestConfigSchema } from '../../src/loader/types.ts';
+import { AgentTestConfigSchema, AgentTestSchema } from '../../src/loader/types.ts';
 import type { AgentTestEnv } from '../../src/engines/types.ts';
 import type { AgentTestOutcome } from '../../src/eval/types.ts';
 import type { AgentTestConfig, AgentTestDefinition } from '../../src/loader/types.ts';
@@ -20,12 +20,13 @@ export const validConfig = (overrides: Partial<AgentTestConfig> = {}): AgentTest
 	...overrides
 });
 
-/** The Test `no-todo`: selects the TypeScript files under `src/` and fails each one holding TODO. */
+/** The Test `no-todo`: the loader's default thresholds, selects the TypeScript files under `src/`, and fails each one holding TODO. */
 export const validTest = (overrides: Partial<AgentTestDefinition> = {}): AgentTestDefinition => ({
 	version: 1,
 	id: 'no-todo',
 	title: 'No TODO',
 	description: 'Source files hold no TODO comments.',
+	thresholds: AgentTestSchema.shape.thresholds.parse(undefined),
 	select: { glob: 'src/**/*.ts' },
 	assert: [
 		{

@@ -57,7 +57,7 @@ export const LIMITS =
 export const FIELDS = [
 	'## test.yaml',
 	'',
-	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, and an optional `grep`.',
+	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, and an optional `grep`. `thresholds` is optional, with `warn` and `fail`, each a number from 0 to 1 that defaults to 0.25 and 0.75; `warn` must not exceed `fail`.',
 	'',
 	'Single-quote patterns, statements, and any text containing a colon followed by a space, which otherwise breaks the YAML. `grep` is a case-sensitive JavaScript regular expression; `^` and `$` match only the ends of the whole content. In a `glob`, `*` stays within one path segment and `**` crosses them.'
 ].join('\n');
@@ -66,7 +66,7 @@ export const FIELDS = [
 export const RUN = [
 	'## How a Test runs',
 	'',
-	'`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its content. Each selected source then goes through each assertion: its `grep`, when present, clears the source unless it matches; the decision model then judges the source against the `description`, and a score below 0.5 is a finding.',
+	'`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its content. Each selected source then goes through each assertion: its `grep`, when present, clears the source unless it matches; the decision model then scores how likely the source satisfies the `description`, and one minus that score is the failure score. A failure score at or above `thresholds.fail` fails the assertion; at or above `thresholds.warn` and below `fail`, it warns; below `warn`, the source clears it. One failing assertion fails the Test; a warning is printed but fails neither the Test nor an eval.',
 	'',
 	"So `grep` only narrows the model to suspect content: `grep: 'MIT License'` would send only the files that have the header. To require content, leave `grep` out."
 ].join('\n');
@@ -115,7 +115,7 @@ export const EXAMPLE = [
 
 /** How an eval's outcome is derived, and the example's eval tree. */
 export const EVALS = [
-	'Each eval folder is the root of its own run. Its outcome is `skip` when nothing is selected, `fail` on any finding, else `pass`.',
+	'Each eval folder is the root of its own run. Its outcome is `skip` when nothing is selected, `fail` on any failing assertion, else `pass`, with or without warnings.',
 	'',
 	'```text',
 	'.agents/tests/errors-hide-internals/evals/',
