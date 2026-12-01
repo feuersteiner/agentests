@@ -4,7 +4,12 @@ import {
 	toCompilePrompt,
 	toRulePrompt
 } from '../../cli/commands/compile/prompts.ts';
-import { EXAMPLE, GATE_EXAMPLE, toSteps } from '../../cli/commands/compile/sections.ts';
+import {
+	EACH_EXAMPLE,
+	EXAMPLE,
+	GATE_EXAMPLE,
+	toSteps
+} from '../../cli/commands/compile/sections.ts';
 import { parseTest } from '../../src/loader/index.ts';
 import { runCli } from '../helpers/cli.ts';
 import { testFolder, validTest } from '../helpers/fixtures.ts';
@@ -243,6 +248,39 @@ describe('compile prompts', () => {
 			undefined,
 			'Internal hosts end in .internal or use a private address.'
 		]);
+	});
+
+	test('toCompilePrompt teaches each: line as the default, its model calls, and when to write each: file', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain('an optional `each`, `line` (the default) or `file`');
+		expect(prompt).toContain(
+			'each line it matches, or every such line without a `grep`, is one model call'
+		);
+		expect(prompt).toContain('blank lines are skipped, and an empty file clears');
+		expect(prompt).toContain("The source's outcome on the assertion is its worst line");
+		expect(prompt).toContain('one call per source at most');
+		expect(prompt).toContain('Write `each: file` when the `description` needs more than one line');
+		expect(prompt).toContain('each line with `each: line`, so the pattern cannot span lines');
+		expect(prompt).toContain('`decide` on its whole content');
+		expect(prompt).toContain(EACH_EXAMPLE);
+	});
+
+	test('the example test.yaml judges line by line, and the each: file example is a valid assertion of it', () => {
+		const yaml = EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		const assertion = EACH_EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		expect(parseTest(yaml).assert.map(({ each }) => each)).toEqual([
+			'line',
+			'line',
+			'line',
+			'line'
+		]);
+		const [last] = parseTest(`${yaml}${assertion}`).assert.slice(-1);
+		expect(last).toEqual({
+			id: 'doc-matches-code',
+			description: 'Every function with a doc comment does what that comment states.',
+			error: 'Update the comment or the code.',
+			each: 'file'
+		});
 	});
 
 	const prompts: [string, string][] = [

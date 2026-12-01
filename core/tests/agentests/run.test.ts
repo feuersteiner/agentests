@@ -21,7 +21,9 @@ const noTodo = validTest();
 const noFixme = validTest({
 	id: 'no-fixme',
 	title: 'No FIXME',
-	assert: [{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME' }]
+	assert: [
+		{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME', each: 'file' }
+	]
 });
 
 /** Two Tests and two sources, each failing one of them. */
@@ -117,7 +119,7 @@ describe('Agentests.run', () => {
 		const assert = 'Is it good?';
 		const definition = validTest({
 			select: { decide: select },
-			assert: [{ id: 'is-good', description: assert, error: 'Make it good.' }]
+			assert: [{ id: 'is-good', description: assert, error: 'Make it good.', each: 'file' }]
 		});
 		const { engines, calls } = stubEngines({
 			decide: (input, criteria) =>
@@ -182,7 +184,7 @@ const gated = (level: 'fail' | 'warn') =>
 		gate: [{ [level]: ['no-todo', 'no-fixme'] }],
 		assert: [
 			...validTest().assert,
-			{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME' }
+			{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME', each: 'file' }
 		]
 	});
 
@@ -244,5 +246,122 @@ describe('Agentests.run with a gate', () => {
 				])
 			).toEqual(findings);
 		});
+	});
+});
+
+/** `no-todo` in test.yaml text with no `each`, so the loader gives its assertion the default, line. */
+const DEFAULT_EACH = `version: 1
+id: no-todo
+title: No TODO
+description: Source files hold no TODO comments.
+select:
+  glob: 'src/**/*.ts'
+assert:
+  - id: no-todo
+    description: The line holds no TODO.
+    error: Remove the TODO.
+    grep: TODO
+`;
+
+/** A source of four lines, two of them holding TODO, with a blank line between. */
+const FOUR_LINES = 'const a = 1; // TODO\n\nconst b = 2;\nconst c = 3; // TODO\n';
+
+describe('Agentests.run with each', () => {
+	test('a test.yaml without each judges line by line: only the lines grep matches reach decide, and the source gets one finding', async () => {
+		const { engines, calls } = stubEngines({ decide: () => 0 });
+		const files = { '.agents/tests/no-todo/test.yaml': DEFAULT_EACH, 'src/a.ts': FOUR_LINES };
+		await inTempRepo(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), { decide: engines.decide }).run({
+				kind: 'all'
+			});
+			expect(result!.test.assert[0]!.each).toBe('line');
+			expect(result!.failed).toBe(true);
+			expect(result!.findings.map(({ source, outcome }) => [source.path, outcome])).toEqual([
+				['src/a.ts', 'fail']
+			]);
+		});
+		expect(calls.map(({ input }) => input)).toEqual([
+			'const a = 1; // TODO',
+			'const c = 3; // TODO'
+		]);
+	});
+
+	test('each: file sends the whole source to decide once, as before', async () => {
+		const { engines, calls } = stubEngines({ decide: () => 0 });
+		const files = {
+			'.agents/tests/no-todo/test.yaml': `${DEFAULT_EACH}    each: file\n`,
+			'src/a.ts': FOUR_LINES
+		};
+		await inTempRepo(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), { decide: engines.decide }).run({
+				kind: 'all'
+			});
+			expect(result!.findings.map(({ source }) => source.path)).toEqual(['src/a.ts']);
+		});
+		expect(calls.map(({ input }) => input)).toEqual([FOUR_LINES]);
+	});
+
+	test('a select decide still sees the whole source when the assertion judges line by line', async () => {
+		const select = 'Is it production code?';
+		const { engines, calls } = stubEngines({ decide: () => 1 });
+		const definition = validTest({
+			select: { glob: 'src/**/*.ts', decide: select },
+			assert: [{ ...validTest().assert[0]!, each: 'line' }]
+		});
+		await inTempRepo({ ...testFolder(definition), 'src/a.ts': FOUR_LINES }, async () => {
+			await new StubAgentests(validConfig(), { decide: engines.decide }).run({ kind: 'all' });
+		});
+		const inputs = (criteria: string): string[] =>
+			calls.filter((call) => call.criteria === criteria).map(({ input }) => input);
+		expect(inputs(select)).toEqual([FOUR_LINES]);
+		expect(inputs('The file holds no TODO.')).toEqual([
+			'const a = 1; // TODO',
+			'const c = 3; // TODO'
+		]);
+	});
+
+	test('a gate is judged per source over the assertion outcomes its lines give: two failing lines of one source meet a gate naming both assertions', async () => {
+		const lineGated = validTest({
+			gate: [{ fail: ['no-todo', 'no-fixme'] }],
+			assert: [
+				{ ...validTest().assert[0]!, each: 'line' },
+				{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME', each: 'line' }
+			]
+		});
+		const files = {
+			...testFolder(lineGated),
+			'src/a.ts': '// TODO\nok\n// FIXME\n',
+			'src/b.ts': '// TODO\n'
+		};
+		await inTempRepo(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).run({ kind: 'all' });
+			expect(result!.failed).toBe(true);
+			expect(
+				result!.findings.map(({ source, assertion, outcome }) => [
+					source.path,
+					assertion.id,
+					outcome
+				])
+			).toEqual([
+				['src/a.ts', 'no-todo', 'fail'],
+				['src/a.ts', 'no-fixme', 'fail'],
+				['src/b.ts', 'no-todo', 'warn']
+			]);
+		});
+	});
+
+	test('a warning line under the default thresholds warns the source without failing the Test', async () => {
+		const scores: Record<string, number> = { '// TODO soon': 0.5, '// TODO now': 1 };
+		const definition = validTest({ assert: [{ ...validTest().assert[0]!, each: 'line' }] });
+		await inTempRepo(
+			{ ...testFolder(definition), 'src/a.ts': '// TODO soon\n// TODO now\n' },
+			async () => {
+				const [result] = await new StubAgentests(validConfig(), {
+					decide: async (input) => scores[input] ?? 0
+				}).run({ kind: 'all' });
+				expect(result!.failed).toBe(false);
+				expect(result!.findings.map(({ outcome }) => outcome)).toEqual(['warn']);
+			}
+		);
 	});
 });

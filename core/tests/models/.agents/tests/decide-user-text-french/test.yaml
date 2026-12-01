@@ -8,3 +8,4 @@ assert:
   - id: french-only
     description: 'All text shown to an end user in this component, including labels, placeholders, and titles, is written in French.'
     error: Translate the user-facing text into French.
+    each: file

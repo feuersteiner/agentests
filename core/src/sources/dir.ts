@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { Source } from './base.ts';
+import { toLines } from './lines.ts';
 
 /** A lazy text listing of immediate children, sorted by name. */
 export class DirectorySource extends Source {
@@ -28,9 +29,7 @@ export class DirectorySource extends Source {
 		const isDir = statSync(diskPath).isDirectory();
 		const kind = isDir ? 'directory' : 'file';
 		const content = isDir ? undefined : readFileSync(diskPath, 'utf-8');
-		const lineCount = content
-			? content.split(/\r\n|\r|\n/).length - (/[\r\n]$/.test(content) ? 1 : 0)
-			: 0;
+		const lineCount = toLines(content ?? '').length;
 
 		return `\t- "${path}" of kind "${kind}"` + (isDir ? '.' : ` with line count: ${lineCount}.`);
 	};

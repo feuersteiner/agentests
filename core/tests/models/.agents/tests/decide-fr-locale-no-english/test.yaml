@@ -8,3 +8,4 @@ assert:
   - id: no-english-value
     description: 'No translated string value in this JSON is written in English; the keys are identifiers, not translations, and do not count.'
     error: Translate the English strings into French.
+    each: file

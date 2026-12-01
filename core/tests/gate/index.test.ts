@@ -12,7 +12,7 @@ type Outcomes = Record<string, AgentTestFindingOutcome>;
 const toFindings = (source: Source, outcomes: Outcomes): AgentTestFinding[] =>
 	Object.entries(outcomes).map(([id, outcome]) => ({
 		source,
-		assertion: { id, description: `The text passes ${id}.`, error: `Fix ${id}.` },
+		assertion: { id, description: `The text passes ${id}.`, error: `Fix ${id}.`, each: 'file' },
 		outcome
 	}));
 

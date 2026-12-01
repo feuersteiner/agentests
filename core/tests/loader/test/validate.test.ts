@@ -553,3 +553,50 @@ describe('validateTest assumes', () => {
 		]);
 	});
 });
+
+describe('validateTest each', () => {
+	test('an assertion without each judges line by line: each defaults to line', () => {
+		const definition = validateTest(withAssertion({ each: undefined }));
+		expect(definition.assert[0]!.each).toBe('line');
+	});
+
+	test.each(['line', 'file'])('each: %s is accepted and kept as written', (each) => {
+		expect(validateTest(withAssertion({ each })).assert[0]!.each).toBe(each);
+	});
+
+	test('each is set per assertion: one assertion on file leaves the others on the default', () => {
+		const definition = validateTest({
+			...validTest(),
+			assert: [
+				{ ...ASSERTION, each: 'file' },
+				{ ...ASSERTION, id: 'no-fixme', each: undefined }
+			]
+		});
+		expect(definition.assert.map(({ each }) => each)).toEqual(['file', 'line']);
+	});
+
+	test.each<[string, unknown]>([
+		['lines', 'lines'],
+		['files', 'files'],
+		['a capitalized value', 'File'],
+		['another unit', 'sentence'],
+		['blank text', ''],
+		['a boolean', true],
+		['a number', 1],
+		['null', null],
+		['a list', ['line']],
+		['a map', { unit: 'line' }]
+	])('each as %s is rejected, naming the values it takes', (_name, each) => {
+		expect(problemsOf(withAssertion({ each }))).toEqual(['assert.0.each: Expected line or file']);
+	});
+
+	test('each on the Test, in select, or in thresholds is an unknown field', () => {
+		expect(problemsOf({ ...validTest(), each: 'file' })).toEqual(['each: Unknown field']);
+		expect(problemsOf({ ...validTest(), select: { glob: 'src/**', each: 'file' } })).toEqual([
+			'select.each: Unknown field'
+		]);
+		expect(problemsOf({ ...validTest(), thresholds: { each: 'file' } })).toEqual([
+			'thresholds.each: Unknown field'
+		]);
+	});
+});

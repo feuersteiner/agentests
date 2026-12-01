@@ -21,6 +21,7 @@ assert:
     grep:
       - TODO
       - FIXME
+    each: file
 `;
 
 /** The lines of the error parseTest throws for the text, sorted; empty when it parses. */
@@ -51,7 +52,8 @@ describe('parseTest', () => {
 					id: 'no-todo',
 					description: 'The file holds no TODO.',
 					error: 'Remove the TODO.',
-					grep: ['TODO', 'FIXME']
+					grep: ['TODO', 'FIXME'],
+					each: 'file'
 				}
 			]
 		});
@@ -83,6 +85,16 @@ describe('parseTest', () => {
 		const definition = parseTest(text);
 		expect(definition.assumes).toBe('The team ships from main.\nTODOs track nothing.\n');
 		expect(definition.assert[0]!.assumes).toBe('Work is tracked in the issue tracker.');
+	});
+
+	test('an assertion without each in the text judges line by line', () => {
+		const text = FULL.replace('    each: file\n', '');
+		expect(parseTest(text).assert[0]!.each).toBe('line');
+	});
+
+	test('each with a value it does not take is rejected, naming line and file', () => {
+		const text = FULL.replace('    each: file\n', '    each: lines\n');
+		expect(problemsOf(text)).toEqual(['assert.0.each: Expected line or file']);
 	});
 
 	test('a test.yaml without assumes gives a Test without it', () => {

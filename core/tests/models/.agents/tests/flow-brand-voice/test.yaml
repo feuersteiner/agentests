@@ -9,11 +9,14 @@ assert:
     description: 'The text makes no superlative claim about the product.'
     error: Say what it does in plain words.
     grep: '[Rr]evolutionary|[Ww]orld-class|[Gg]ame-chang|[Cc]utting-edge|[Bb]est-in-class'
+    each: file
   - id: no-guarantees
     description: 'The text makes no promise of a result.'
     error: Describe the typical result, or link the terms.
     grep: '[Gg]uarantee|100%|[Rr]isk-free'
+    each: file
   - id: no-blame
     description: 'The text does not say the reader made a mistake.'
     error: Say what happened and what to do next.
     grep: '[Yy]ou (entered|failed|forgot)|[Yy]our (mistake|error|fault)'
+    each: file

@@ -9,3 +9,4 @@ assert:
     description: 'Every released version in this changelog is bumped from the release listed directly below it as Semantic Versioning requires for the changes it lists: a new major version when it lists a breaking change, and at least a new minor version when it adds a feature. The Unreleased section is not a release.'
     error: Give the release the version Semantic Versioning requires for its changes, a new major version for a breaking change and at least a new minor version for a new feature, or move the change to a release that has it.
     grep: '(^|\n)## \[?v?\d+\.\d+\.\d+[\s\S]*\n## \[?v?\d+\.\d+\.\d+'
+    each: file

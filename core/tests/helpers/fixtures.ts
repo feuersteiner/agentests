@@ -20,7 +20,7 @@ export const validConfig = (overrides: Partial<AgentTestConfig> = {}): AgentTest
 	...overrides
 });
 
-/** The Test `no-todo`: the loader's default thresholds, selects the TypeScript files under `src/`, and fails each one holding TODO. */
+/** The Test `no-todo`: the loader's default thresholds, selects the TypeScript files under `src/`, and fails each one holding TODO, judging the whole file (`each: file`). */
 export const validTest = (overrides: Partial<AgentTestDefinition> = {}): AgentTestDefinition => ({
 	version: 1,
 	id: 'no-todo',
@@ -33,7 +33,8 @@ export const validTest = (overrides: Partial<AgentTestDefinition> = {}): AgentTe
 			id: 'no-todo',
 			description: 'The file holds no TODO.',
 			error: 'Remove the TODO.',
-			grep: 'TODO'
+			grep: 'TODO',
+			each: 'file'
 		}
 	],
 	...overrides

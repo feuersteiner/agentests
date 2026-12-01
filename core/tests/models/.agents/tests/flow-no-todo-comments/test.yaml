@@ -9,3 +9,4 @@ assert:
     description: 'No code comment in this file contains the word TODO; TODO inside a string, a type, or text the app displays does not count.'
     error: Remove the TODO comment and track the work in the issue tracker.
     grep: 'TODO'
+    each: file

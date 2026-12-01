@@ -10,3 +10,4 @@ assert:
     description: Production code never reads the current time with Date.now() or new Date().
     error: Read the current time with clock.now() from lib/clock.ts.
     grep: 'Date\.now\(\)|new Date\(\)'
+    each: file

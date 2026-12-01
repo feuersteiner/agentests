@@ -98,7 +98,7 @@ describe('StubAgentests', () => {
 	/** A Test whose assertion has no grep, so every selected source reaches decide. */
 	const modelTest = validTest({
 		select: { glob: 'src/**/*.ts' },
-		assert: [{ id: 'fine', description: 'Fine.', error: 'Not fine.' }]
+		assert: [{ id: 'fine', description: 'Fine.', error: 'Not fine.', each: 'file' }]
 	});
 
 	test('rejects instead of reaching a decide that is not stubbed', async () => {

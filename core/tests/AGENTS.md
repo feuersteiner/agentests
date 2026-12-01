@@ -62,7 +62,7 @@ await inTempRepo({ 'a.txt': 'a' }, (dir) => {
 
 - `ENV: AgentTestEnv`: a fake value for `DECISION_KEY`, the key variable `validConfig` names.
 - `validConfig = (overrides?: Partial<AgentTestConfig>): AgentTestConfig`: a `.invalid` decision model URL and the loader's default `ignore`.
-- `validTest = (overrides?: Partial<AgentTestDefinition>): AgentTestDefinition`: id `no-todo`, the loader's default thresholds, select glob `src/**/*.ts`, one assertion `no-todo` with grep `TODO` and error `Remove the TODO.`.
+- `validTest = (overrides?: Partial<AgentTestDefinition>): AgentTestDefinition`: id `no-todo`, the loader's default thresholds, select glob `src/**/*.ts`, one assertion `no-todo` with grep `TODO`, error `Remove the TODO.`, and `each: file`, so it judges whole files as every Test did before `each`; a test of line-by-line judgment sets `each: line` or writes `test.yaml` text without `each`.
 - `toYaml = (value: unknown): string`.
 - `configFile = (overrides?: Partial<AgentTestConfig>): Record<string, string>`: the file map holding `agentests.config.yaml`.
 - `testFolder = (test: AgentTestDefinition, evals?: Record<string, { expect: AgentTestOutcome; files: Record<string, string> }>, rule?: string): Record<string, string>`: the file map of `.agents/tests/<id>/`: `test.yaml`, `TEST.md` when `rule` is given, and each eval's `eval.yaml` and files.
