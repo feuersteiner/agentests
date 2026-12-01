@@ -29,8 +29,8 @@ export class Agentests {
 	constructor(config: AgentTestConfig, env: AgentTestEnv) {
 		this.engines = createEngines(config, env);
 		this.scope = new ScopeOrchestrator(config.ignore);
-		this.select = new SelectOrchestrator(this.engines, config.select);
-		this.assert = new AssertOrchestrator(this.engines, config.assert);
+		this.select = new SelectOrchestrator(this.engines);
+		this.assert = new AssertOrchestrator(this.engines);
 		this.evaluate = new EvalOrchestrator(this.scope, this.select, this.assert);
 	}
 

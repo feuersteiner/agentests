@@ -105,32 +105,36 @@ describe('validateConfig', () => {
 		);
 	});
 
-	describe.each(['select', 'assert'] as const)('the %s threshold', (section) => {
-		test.each([0, 0.5, 1])('accepts %p', (threshold) => {
-			expect(
-				validateConfig({ ...validConfig(), [section]: { threshold } })[section].threshold
-			).toBe(threshold);
-		});
+	const REMOVED = 'No longer supported; the config takes no threshold, so remove this section';
 
-		test.each([-0.01, 1.01, '0.5'])('rejects %p', (threshold) => {
-			expect(() => validateConfig({ ...validConfig(), [section]: { threshold } })).toThrow(
-				`${section}.threshold: `
+	test.each(['select', 'assert'])(
+		'a %s section is rejected, saying the config takes no threshold',
+		(section) => {
+			expect(messageOf({ ...validConfig(), [section]: { threshold: 0.5 } })).toBe(
+				`${section}: ${REMOVED}`
 			);
-		});
+		}
+	);
+
+	test('select and assert beside an unknown field are each reported', () => {
+		const config = {
+			...validConfig(),
+			select: { threshold: 0.5 },
+			assert: { threshold: 0.5 },
+			extra: true
+		};
+		expect(messageOf(config)).toBe(`select: ${REMOVED}\nassert: ${REMOVED}\nextra: Unknown field`);
+	});
+
+	test('a threshold inside a model section is not a removed section: it is an unknown field', () => {
+		expect(messageOf(withModel('decision', { threshold: 0.5 }))).toBe(
+			'decision.threshold: Unknown field'
+		);
 	});
 
 	test.each([
 		['at the top level', { ...validConfig(), extra: true }, 'extra: Unknown field'],
-		[
-			'in a model section',
-			withModel('decision', { apiKey: 'x' }),
-			'decision.apiKey: Unknown field'
-		],
-		[
-			'in a threshold section',
-			{ ...validConfig(), select: { threshold: 0.5, limit: 3 } },
-			'select.limit: Unknown field'
-		]
+		['in a model section', withModel('decision', { apiKey: 'x' }), 'decision.apiKey: Unknown field']
 	])('rejects an unknown field %s', (_name, config, message) => {
 		expect(() => validateConfig(config)).toThrow(message);
 	});

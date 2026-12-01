@@ -13,10 +13,6 @@ reasoning:
   url: https://reasoning.invalid/v1
   model: test-reasoning
   apiKeyEnv: REASONING_KEY
-select:
-  threshold: 0.5
-assert:
-  threshold: 0.5
 `;
 
 describe('parseConfig', () => {
@@ -31,5 +27,13 @@ describe('parseConfig', () => {
 		['an empty list', 'ignore: []\n', []]
 	])('a given ignore replaces the default: %s', (_name, ignoreYaml, expected) => {
 		expect(parseConfig(ignoreYaml + CONFIG_WITHOUT_IGNORE).ignore).toEqual(expected);
+	});
+
+	test('a config that still sets the select and assert thresholds is rejected', () => {
+		const yaml = `${CONFIG_WITHOUT_IGNORE}select:\n  threshold: 0.5\nassert:\n  threshold: 0.5\n`;
+		expect(() => parseConfig(yaml)).toThrow(
+			'select: No longer supported; the config takes no threshold, so remove this section\n' +
+				'assert: No longer supported; the config takes no threshold, so remove this section'
+		);
 	});
 });

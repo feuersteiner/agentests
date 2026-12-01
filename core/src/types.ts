@@ -15,6 +15,3 @@ export const AgentTestParamSchema = z.union([TextSchema, z.array(TextSchema).min
 	error: 'Expected text or a nonempty list of text'
 });
 export type AgentTestParam = z.infer<typeof AgentTestParamSchema>;
-
-/** A score threshold in [0, 1]. */
-export const ThresholdSchema = z.number().min(0).max(1);

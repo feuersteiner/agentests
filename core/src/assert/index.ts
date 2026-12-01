@@ -1,18 +1,13 @@
 import type { AgentTestEngines } from '../engines/types.ts';
 import type { Source } from '../sources/index.ts';
-import type {
-	AgentTestAssert,
-	AgentTestAssertConfig,
-	AgentTestAssertion,
-	AgentTestFinding
-} from './types.ts';
+import type { AgentTestAssert, AgentTestAssertion, AgentTestFinding } from './types.ts';
+
+/** The decide score a source needs to clear an assertion. */
+const THRESHOLD = 0.5;
 
 /** Judges the sources a Test inspects. */
 export class AssertOrchestrator {
-	constructor(
-		private readonly engines: AgentTestEngines,
-		private readonly config: AgentTestAssertConfig
-	) {}
+	constructor(private readonly engines: AgentTestEngines) {}
 
 	/** One finding for every source and assertion of the Test's assert that fails, ordered by source, then assertion. */
 	public readonly run = async (
@@ -54,6 +49,5 @@ export class AssertOrchestrator {
 	private readonly failsDecide = async (
 		source: Source,
 		{ description }: AgentTestAssertion
-	): Promise<boolean> =>
-		(await this.engines.decide(source.open(), description)) < this.config.threshold;
+	): Promise<boolean> => (await this.engines.decide(source.open(), description)) < THRESHOLD;
 }

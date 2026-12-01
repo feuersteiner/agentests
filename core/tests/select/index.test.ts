@@ -30,8 +30,8 @@ const enginesCalled = (calls: EngineCall[]): string[] => calls.map((call) => cal
 /** The paths of the selected sources. */
 const pathsOf = (sources: Source[]): string[] => sources.map((source) => source.path);
 
-const selectWith = (engines: AgentTestEngines, threshold = 0.5): SelectOrchestrator =>
-	new SelectOrchestrator(engines, { threshold });
+const selectWith = (engines: AgentTestEngines): SelectOrchestrator =>
+	new SelectOrchestrator(engines);
 
 const sources = (): InMemorySource[] => [
 	new InMemorySource('src/c.ts', 'content c'),
@@ -145,24 +145,15 @@ describe('SelectOrchestrator', () => {
 	});
 
 	test.each([
+		[0, false],
+		[0.49, false],
 		[0.5, true],
-		[0.49, false]
-	])('decide at the threshold 0.5 with score %p selects: %p', async (score, kept) => {
-		const { engines } = stubEngines({ decide: () => score });
-		const selected = await selectWith(engines, 0.5).run({ decide: 'Is it a service?' }, [
-			new InMemorySource('src/a.ts', 'a')
-		]);
-		expect(pathsOf(selected)).toEqual(kept ? ['src/a.ts'] : []);
-	});
-
-	test.each([
-		[0.6, true],
-		[0.8, false]
+		[1, true]
 	])(
-		'takes the threshold from the config: score 0.7 at threshold %p selects: %p',
-		async (threshold, kept) => {
-			const { engines } = stubEngines({ decide: () => 0.7 });
-			const selected = await selectWith(engines, threshold).run({ decide: 'Is it a service?' }, [
+		'decide with score %p selects: %p, keeping a source that scores at least 0.5',
+		async (score, kept) => {
+			const { engines } = stubEngines({ decide: () => score });
+			const selected = await selectWith(engines).run({ decide: 'Is it a service?' }, [
 				new InMemorySource('src/a.ts', 'a')
 			]);
 			expect(pathsOf(selected)).toEqual(kept ? ['src/a.ts'] : []);

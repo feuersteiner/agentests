@@ -11,7 +11,7 @@ export const ENV: AgentTestEnv = {
 	REASONING_KEY: 'fake-reasoning-key'
 };
 
-/** A complete config with unreachable model URLs, thresholds of 0.5, and the loader's default `ignore`. */
+/** A complete config with unreachable model URLs and the loader's default `ignore`. */
 export const validConfig = (overrides: Partial<AgentTestConfig> = {}): AgentTestConfig => ({
 	ignore: AgentTestConfigSchema.shape.ignore.parse(undefined),
 	decision: {
@@ -26,8 +26,6 @@ export const validConfig = (overrides: Partial<AgentTestConfig> = {}): AgentTest
 		model: 'test-reasoning',
 		apiKeyEnv: 'REASONING_KEY'
 	},
-	select: { threshold: 0.5 },
-	assert: { threshold: 0.5 },
 	...overrides
 });
 
