@@ -14,8 +14,8 @@ const broken = testFolder(
 	validTest({
 		id: 'broken',
 		assert: [
-			{ id: 'dup', description: 'First.', error: 'First.', grep: '(' },
-			{ id: 'dup', description: 'Second.', error: 'Second.', grep: 'TODO' }
+			{ id: 'dup', description: 'First.', error: 'First.', grep: '(', each: 'file' },
+			{ id: 'dup', description: 'Second.', error: 'Second.', grep: 'TODO', each: 'file' }
 		]
 	})
 );
@@ -194,6 +194,41 @@ describe('validate', () => {
 			expect(exitCode).toBe(2);
 			expect(stderr).toBe('Error: Unknown test: missing\n');
 			expect(lines).toEqual([]);
+		});
+	});
+});
+
+describe('validate with each', () => {
+	test('accepts each: line and each: file, and an assertion without each', async () => {
+		const base = validTest();
+		const assertion = base.assert[0]!;
+		const tests = {
+			...testFolder({ ...base, id: 'by-line', assert: [{ ...assertion, each: 'line' }] }),
+			...testFolder({ ...base, id: 'by-file', assert: [{ ...assertion, each: 'file' }] }),
+			// toYaml leaves an undefined field out, so this test.yaml has no each.
+			...testFolder({
+				...base,
+				id: 'by-default',
+				assert: [{ ...assertion, each: undefined as unknown as 'line' }]
+			})
+		};
+		await inTempDir({ ...configFile(), ...tests }, (dir) => {
+			const { exitCode, lines } = runCli(['validate'], { cwd: dir });
+			expect(lines).toEqual(['Config and 3 test(s) valid.']);
+			expect(exitCode).toBe(0);
+		});
+	});
+
+	test('exits 2 naming an each that is neither line nor file', async () => {
+		const base = validTest();
+		const wrong = testFolder({
+			...base,
+			assert: [{ ...base.assert[0]!, each: 'lines' as 'line' }]
+		});
+		await inTempDir({ ...configFile(), ...wrong }, (dir) => {
+			const { exitCode, stderr } = runCli(['validate'], { cwd: dir });
+			expect(exitCode).toBe(2);
+			expect(stderr).toContain('\n  assert.0.each: Expected line or file\n');
 		});
 	});
 });

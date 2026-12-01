@@ -22,7 +22,13 @@ const noFixme = validTest({
 	id: 'no-fixme',
 	title: 'No FIXME',
 	assert: [
-		{ id: 'no-fixme', description: 'The file holds no FIXME.', error: 'Fix it.', grep: 'FIXME' }
+		{
+			id: 'no-fixme',
+			description: 'The file holds no FIXME.',
+			error: 'Fix it.',
+			grep: 'FIXME',
+			each: 'file'
+		}
 	]
 });
 
@@ -40,7 +46,8 @@ const decideTest = validTest({
 		{
 			id: 'logs-errors',
 			description: ASSERT_STATEMENT,
-			error: 'Log the error.'
+			error: 'Log the error.',
+			each: 'file'
 		}
 	]
 });
@@ -220,7 +227,7 @@ describe('Agentests.eval with a gate', () => {
 		gate: [{ fail: ['no-todo', 'no-fixme'] }],
 		assert: [
 			...validTest().assert,
-			{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME' }
+			{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME', each: 'file' }
 		]
 	});
 
@@ -247,5 +254,45 @@ describe('Agentests.eval with a gate', () => {
 				{ id: 'split', actual: 'pass', matches: true, outcomes: ['warn', 'warn'] }
 			]);
 		});
+	});
+});
+
+describe('Agentests.eval with each', () => {
+	/** `no-todo` judging line by line: a line holding TODO fails only when decide says so. */
+	const byLine = validTest({ assert: [{ ...validTest().assert[0]!, each: 'line' }] });
+
+	test('judges each eval line by line: an eval fails on one failing TODO line and passes when none fails', async () => {
+		const files = testFolder(byLine, {
+			'comment-todo': {
+				expect: 'fail',
+				files: { 'src/a.ts': 'const label = "TODO list";\n\n// TODO: finish\n' }
+			},
+			'string-todo': { expect: 'pass', files: { 'src/a.ts': 'ok\nconst label = "TODO list";\n' } },
+			blank: { expect: 'pass', files: { 'src/a.ts': '\n  \n' } }
+		});
+		const inputs: string[] = [];
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), {
+				decide: async (input) => {
+					inputs.push(input);
+					return input.startsWith('//') ? 0 : 1;
+				}
+			}).eval();
+			expect(
+				result!.evals.map(({ eval: definition, actual, matches, findings }) => ({
+					id: definition.id,
+					actual,
+					matches,
+					findings: findings.length
+				}))
+			).toEqual([
+				{ id: 'blank', actual: 'pass', matches: true, findings: 0 },
+				{ id: 'comment-todo', actual: 'fail', matches: true, findings: 1 },
+				{ id: 'string-todo', actual: 'pass', matches: true, findings: 0 }
+			]);
+		});
+		expect(inputs.sort()).toEqual(
+			['const label = "TODO list";', '// TODO: finish', 'const label = "TODO list";'].sort()
+		);
 	});
 });

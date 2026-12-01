@@ -26,7 +26,15 @@ const findingLines = (lines: string[]): string[] => lines.filter((line) => line.
 
 /** `no-todo`, whose assertion id differs from the Test id, so the line shows which is which. */
 const noTodo = validTest({
-	assert: [{ id: 'todo-free', description: 'No TODO.', error: 'Remove the TODO.', grep: 'TODO' }]
+	assert: [
+		{
+			id: 'todo-free',
+			description: 'No TODO.',
+			error: 'Remove the TODO.',
+			grep: 'TODO',
+			each: 'file'
+		}
+	]
 });
 
 /** `no-fixme`, a second Test. */
@@ -34,7 +42,13 @@ const noFixme: AgentTestDefinition = validTest({
 	id: 'no-fixme',
 	title: 'No FIXME',
 	assert: [
-		{ id: 'fixme-free', description: 'No FIXME.', error: 'Remove the FIXME.', grep: 'FIXME' }
+		{
+			id: 'fixme-free',
+			description: 'No FIXME.',
+			error: 'Remove the FIXME.',
+			grep: 'FIXME',
+			each: 'file'
+		}
 	]
 });
 
@@ -286,6 +300,37 @@ describe('agentests run with a gate', () => {
 			'src/b.ts  gated/todo-free  Remove the TODO.',
 			'src/b.ts  gated/fixme-free  Remove the FIXME.'
 		]);
+	});
+});
+
+describe('agentests run with each', () => {
+	test.each<['line' | 'file']>([['line'], ['file']])(
+		'with each: %s, a source with two failing lines prints one finding line and exits 1',
+		async (each) => {
+			const judged = validTest({ assert: [{ ...noTodo.assert[0]!, each }] });
+			await inDecisionServer(0, async (url) => {
+				const files = {
+					...configFile({ decision: { ...validConfig().decision, url } }),
+					...testFolder(judged),
+					'src/a.ts': '// TODO: a\nconst a = 1;\n// TODO: b\n'
+				};
+				await inTempRepo(files, (dir) => {
+					const result = runCli(['run'], { cwd: dir, env });
+					expect(result.exitCode).toBe(1);
+					expect(findingLines(result.lines)).toEqual([todoLine('src/a.ts')]);
+				});
+			});
+		}
+	);
+
+	test('with each: line, a source whose grep matches no line exits 0 without a model call', async () => {
+		const judged = validTest({ assert: [{ ...noTodo.assert[0]!, each: 'line' }] });
+		const files = { ...configFile(), ...testFolder(judged), 'src/a.ts': 'const a = 1;\n\n' };
+		await inTempRepo(files, (dir) => {
+			const result = runCli(['run'], { cwd: dir, env });
+			expect(result.exitCode).toBe(0);
+			expect(findingLines(result.lines)).toEqual([]);
+		});
 	});
 });
 

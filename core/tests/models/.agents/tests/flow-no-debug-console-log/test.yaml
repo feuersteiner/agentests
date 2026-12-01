@@ -9,3 +9,4 @@ assert:
     description: 'Every console.log call in this file is part of implementing a logger, code whose job is to write log records; none is a debug print in application logic.'
     error: Replace the console.log with a call to the logger, or remove the debug print.
     grep: 'console\.log\('
+    each: file

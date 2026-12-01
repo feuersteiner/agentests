@@ -10,8 +10,8 @@ const pathOf = (id: string): string => `.agents/tests/${id}/test.yaml`;
 const twoProblems = validTest({
 	id: 'broken',
 	assert: [
-		{ id: 'dup', description: 'First.', error: 'First.', grep: '(' },
-		{ id: 'dup', description: 'Second.', error: 'Second.', grep: 'TODO' }
+		{ id: 'dup', description: 'First.', error: 'First.', grep: '(', each: 'file' },
+		{ id: 'dup', description: 'Second.', error: 'Second.', grep: 'TODO', each: 'file' }
 	]
 });
 

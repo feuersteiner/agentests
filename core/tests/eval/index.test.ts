@@ -93,7 +93,13 @@ describe('EvalOrchestrator', () => {
 		const twoAssertions = validTest({
 			assert: [
 				...validTest().assert,
-				{ id: 'no-fixme', description: 'No FIXME.', error: 'Remove the FIXME.', grep: 'FIXME' }
+				{
+					id: 'no-fixme',
+					description: 'No FIXME.',
+					error: 'Remove the FIXME.',
+					grep: 'FIXME',
+					each: 'file'
+				}
 			]
 		});
 		const files = { 'src/a.ts': '// TODO\n', 'src/b.ts': '// FIXME\n' };
@@ -145,7 +151,15 @@ describe('EvalOrchestrator', () => {
 	test('the eval.yaml at the eval root is not a source, while a nested eval.yaml is', async () => {
 		const yamlTest = validTest({
 			select: { glob: '**/eval.yaml' },
-			assert: [{ id: 'no-expect', description: 'No expect.', error: 'Expect.', grep: 'expect' }]
+			assert: [
+				{
+					id: 'no-expect',
+					description: 'No expect.',
+					error: 'Expect.',
+					grep: 'expect',
+					each: 'file'
+				}
+			]
 		});
 		const { result, calls } = await runEval(
 			{ 'nested/eval.yaml': 'expect: pass\n' },
@@ -165,7 +179,13 @@ describe('EvalOrchestrator', () => {
 		const twoAssertions = validTest({
 			assert: [
 				...validTest().assert,
-				{ id: 'no-fixme', description: 'No FIXME.', error: 'Remove the FIXME.', grep: 'FIXME' }
+				{
+					id: 'no-fixme',
+					description: 'No FIXME.',
+					error: 'Remove the FIXME.',
+					grep: 'FIXME',
+					each: 'file'
+				}
 			]
 		});
 		const files = { 'src/a.ts': '// TODO FIXME\n', 'src/b.ts': 'ok\n', 'src/c.ts': '// TODO\n' };
@@ -197,7 +217,13 @@ describe('EvalOrchestrator with a gate', () => {
 			gate: [{ [level]: ['no-todo', 'no-fixme'] }],
 			assert: [
 				...validTest().assert,
-				{ id: 'no-fixme', description: 'No FIXME.', error: 'Remove the FIXME.', grep: 'FIXME' }
+				{
+					id: 'no-fixme',
+					description: 'No FIXME.',
+					error: 'Remove the FIXME.',
+					grep: 'FIXME',
+					each: 'file'
+				}
 			]
 		});
 

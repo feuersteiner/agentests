@@ -9,3 +9,4 @@ assert:
     description: 'The code never calls eval and never creates a function from a string with the Function constructor.'
     error: Replace eval or the Function constructor with code that does not run strings, such as JSON.parse or a lookup table.
     grep: '\beval\b|\bFunction\b'
+    each: file

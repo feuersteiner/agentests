@@ -9,3 +9,4 @@ assert:
   - id: unit-comment-matches
     description: 'Every comment that states a constant''s value in a unit, such as seconds, minutes, hours, days, weeks, or megabytes, agrees with the actual value of that constant once its own unit is converted.'
     error: Correct the constant or its comment so that both state the same amount.
+    each: file

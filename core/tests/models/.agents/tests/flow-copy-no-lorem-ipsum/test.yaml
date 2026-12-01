@@ -10,3 +10,4 @@ assert:
     description: User-facing copy contains no Lorem ipsum placeholder text.
     error: Replace the Lorem ipsum placeholder with the real copy.
     grep: '[Ll]orem ipsum'
+    each: file

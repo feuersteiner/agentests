@@ -8,3 +8,4 @@ assert:
   - id: mit-header
     description: 'The content begins with a comment stating that the code is licensed under the MIT License.'
     error: Add a comment at the top of the file stating that the code is licensed under the MIT License.
+    each: file

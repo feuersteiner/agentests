@@ -8,3 +8,4 @@ assert:
   - id: no-contradiction
     description: 'No two settings in this config contradict each other: every pair of values can hold at the same time, so no minimum is above its maximum, no resource request is above its limit, and nothing is both enabled and disabled. Equal values do not contradict.'
     error: Change one of the two contradicting settings so that both can hold.
+    each: file

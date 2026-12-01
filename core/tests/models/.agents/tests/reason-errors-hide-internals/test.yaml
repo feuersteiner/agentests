@@ -9,3 +9,4 @@ assert:
     description: 'No response this handler sends to the client contains an internal detail such as a stack trace, an SQL query, a file path on the server, an internal hostname, or a credential; details written only to a server-side log do not count.'
     error: Send the client a generic message and log the internal detail on the server instead.
     grep: '\.status\(\s*[45]\d\d\s*\)'
+    each: file

@@ -11,3 +11,4 @@ assert:
     description: No test or suite is focused with .only.
     error: Remove the .only so the whole suite runs.
     grep: '\b(describe|it|test)\.only\('
+    each: file

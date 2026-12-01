@@ -10,3 +10,4 @@ assert:
     description: The file has no eslint-disable block comment that turns rules off for the whole file.
     error: Remove the file-wide eslint-disable; fix the code or disable the rule for one line with eslint-disable-next-line.
     grep: 'eslint-disable(?!-)'
+    each: file

@@ -19,7 +19,15 @@ const KEYS = ENV as Record<string, string>;
 const noFixme = validTest({
 	id: 'no-fixme',
 	title: 'No FIXME',
-	assert: [{ id: 'no-fixme', description: 'No FIXME.', error: 'Remove the FIXME.', grep: 'FIXME' }]
+	assert: [
+		{
+			id: 'no-fixme',
+			description: 'No FIXME.',
+			error: 'Remove the FIXME.',
+			grep: 'FIXME',
+			each: 'file'
+		}
+	]
 });
 
 /** Evals of `no-todo` that all match: one clean, one with a TODO, one with nothing selected. */
@@ -191,6 +199,24 @@ describe('agentests eval', () => {
 				const result = runCli(['eval'], { cwd: dir, env: KEYS });
 				expect(result.exitCode).toBe(0);
 				expect(result.lines.at(-1)).toBe('3 of 3 eval(s) match.');
+			})
+		);
+	});
+});
+
+describe('agentests eval with each', () => {
+	test('a Test judging line by line exits 0 when its evals match, a blank-only source clearing', async () => {
+		const byLine = validTest({ assert: [{ ...validTest().assert[0]!, each: 'line' }] });
+		const evals = {
+			...MATCHING,
+			dirty: { expect: 'fail' as const, files: { 'src/a.ts': 'ok\n\n// TODO: finish\n' } },
+			blank: { expect: 'pass' as const, files: { 'src/a.ts': '\n \n' } }
+		};
+		await inDecisionServer(0, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(byLine, evals) }, (dir) => {
+				const result = runCli(['eval'], { cwd: dir, env: KEYS });
+				expect(result.exitCode).toBe(0);
+				expect(result.lines.at(-1)).toBe('4 of 4 eval(s) match.');
 			})
 		);
 	});

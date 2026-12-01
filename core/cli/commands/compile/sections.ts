@@ -57,9 +57,9 @@ export const LIMITS =
 export const FIELDS = [
 	'## test.yaml',
 	'',
-	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, and an optional `grep`. `thresholds` is optional, with `warn` and `fail`, each a number from 0 to 1 that defaults to 0.25 and 0.75; `warn` must not exceed `fail`. `gate` is optional: a nonempty list of conditions, each a map of at least one of `fail` and `warn` (an assertion id of this Test, or a nonempty list of them), `count` (`fail`, `warn`, or both, each a whole number from 1 to the number of assertions), and `and` and `or` (a nonempty list of conditions). `assumes` is optional, at the top level and on any assertion: text stating what must stay true for the Test, or that assertion, to be viable, such as a policy or a use of the repository that the rule relies on and the checks cannot see. Write it only where the rule or this repository states such a fact, and leave it out rather than guess; `run` and `eval` do not read it.',
+	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional, with at least one of `glob`, `grep`, `decide`; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, an optional `grep`, and an optional `each`, `line` (the default) or `file`. `thresholds` is optional, with `warn` and `fail`, each a number from 0 to 1 that defaults to 0.25 and 0.75; `warn` must not exceed `fail`. `gate` is optional: a nonempty list of conditions, each a map of at least one of `fail` and `warn` (an assertion id of this Test, or a nonempty list of them), `count` (`fail`, `warn`, or both, each a whole number from 1 to the number of assertions), and `and` and `or` (a nonempty list of conditions). `assumes` is optional, at the top level and on any assertion: text stating what must stay true for the Test, or that assertion, to be viable, such as a policy or a use of the repository that the rule relies on and the checks cannot see. Write it only where the rule or this repository states such a fact, and leave it out rather than guess; `run` and `eval` do not read it.',
 	'',
-	'Single-quote patterns, statements, and any text containing a colon followed by a space, which otherwise breaks the YAML. `grep` is a case-sensitive JavaScript regular expression; `^` and `$` match only the ends of the whole content. In a `glob`, `*` stays within one path segment and `**` crosses them.'
+	'Single-quote patterns, statements, and any text containing a colon followed by a space, which otherwise breaks the YAML. `grep` is a case-sensitive JavaScript regular expression; `^` and `$` match only the ends of what it is given: each line with `each: line`, so the pattern cannot span lines, and the whole content with `each: file` and in `select`. In a `glob`, `*` stays within one path segment and `**` crosses them.'
 ].join('\n');
 
 /** A gate over the assertions of the example `test.yaml`. */
@@ -71,28 +71,42 @@ export const GATE_EXAMPLE = [
 	'```'
 ].join('\n');
 
-/** How `select`, `assert`, and `gate` judge a source, and what `grep` cannot do. */
+/** An assertion that needs the whole file, written with `each: file`. */
+export const EACH_EXAMPLE = [
+	'```yaml',
+	'  - id: doc-matches-code',
+	'    description: Every function with a doc comment does what that comment states.',
+	'    error: Update the comment or the code.',
+	'    each: file',
+	'```'
+].join('\n');
+
+/** How `select`, `assert`, and `gate` judge a source, line by line or as a whole file, and what `grep` cannot do. */
 export const RUN = [
 	'## How a Test runs',
 	'',
-	'`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its content. Each selected source then goes through each assertion: its `grep`, when present, clears the source unless it matches; the decision model then scores how likely the source satisfies the `description`, and one minus that score is the failure score. A failure score at or above `thresholds.fail` fails the assertion; at or above `thresholds.warn` and below `fail`, it warns; below `warn`, the source clears it. Without a `gate`, one failing assertion fails the Test, and a warning is printed but fails neither the Test nor an eval.',
+	'`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its whole content. Each selected source then goes through each assertion: its `grep`, when present, clears what it does not match; the decision model then scores how likely what is left satisfies the `description`, and one minus that score is the failure score. A failure score at or above `thresholds.fail` fails; at or above `thresholds.warn` and below `fail`, it warns; below `warn`, it clears. Without a `gate`, one failing assertion fails the Test, and a warning is printed but fails neither the Test nor an eval.',
+	'',
+	"`each` says what an assertion judges. With `each: line`, the default, each line holding a non-whitespace character is judged on its own: the `grep` runs on each line, and each line it matches, or every such line without a `grep`, is one model call that sees that line alone; blank lines are skipped, and an empty file clears. The source's outcome on the assertion is its worst line: one failing line fails it, else one warning line warns it, and it gets one finding. With `each: file`, the `grep` and the model see the whole content, one call per source at most. Keep the default, with a `grep`, for a rule any single line can break on its own, such as a promise or a forbidden call. Write `each: file` when the `description` needs more than one line: a whole function or its doc comment, the order or position of lines (the first line, a header), something the file must contain, or anything spread over several lines:",
+	'',
+	EACH_EXAMPLE,
 	'',
 	'A `gate` replaces that rule when the rule itself combines signals, such as two of them together; leave it out otherwise. It is judged on each source on its own, and the Test fails when one of its conditions holds for at least one source. A condition holds when every key in it holds: `fail` when each assertion named fails; `warn` when each one warns or fails; `count` when at least `fail` assertions fail and at least `warn` warn or fail; `and` when every condition in it holds; `or` when at least one does. On a source the gate passes, failures are printed as warnings; on a source it fails with warnings alone, they are printed as failures. This gate fails a source that sends both a stack trace and SQL, or that warns or fails on at least three assertions:',
 	'',
 	GATE_EXAMPLE,
 	'',
-	"So `grep` only narrows the model to suspect content: `grep: 'MIT License'` would send only the files that have the header. To require content, leave `grep` out."
+	"So `grep` only narrows the model to suspect content: `grep: 'MIT License'` would send only the files that have the header. To require content, leave `grep` out and write `each: file`, since no single line holds what is missing."
 ].join('\n');
 
 /** What the decision model is good at, how to split a rule for it, and what calls cost. */
 export const CRITERIA = [
 	'## One thing per assertion',
 	'',
-	'The decision model is a small, fast classifier that answers one yes-or-no question: does the source satisfy the `description`? It sees only that statement and one source\'s content, and it judges one observable thing well and a fuzzy concept badly. So do not ask whether a response "reveals internals": ask about each signal separately, one thing per assertion, as the example does.',
+	'The decision model is a small, fast classifier that answers one yes-or-no question: does the source satisfy the `description`? It sees only that statement and one line, or one source\'s whole content with `each: file`, and it judges one observable thing well and a fuzzy concept badly. So do not ask whether a response "reveals internals": ask about each signal separately, one thing per assertion, as the example does.',
 	'',
 	"Conditions that must all hold are one assertion each: any one failing is a finding with that assertion's `error`. An exception goes in `select`, in the `grep` that gates the model, or in its own narrower assertion, not in a clause added to another.",
 	'',
-	'A `description` states the condition for passing; a `decide` in `select`, the condition for being selected. `glob` and `grep` are local and free, but each assertion costs one model call per source reaching it, so every split adds calls. Narrow with `select`, and put a broad `grep` for the forbidden content ahead of the model, which clears its false alarms.'
+	'A `description` states the condition for passing; a `decide` in `select`, the condition for being selected. `glob` and `grep` are local and free, but each assertion costs one model call per line reaching it with `each: line`, and one per source with `each: file`, so every split adds calls. Narrow with `select`, and put a broad `grep` for the forbidden content ahead of the model, which clears its false alarms; without a `grep`, `each: line` calls the model once for every line that is not blank.'
 ].join('\n');
 
 /** A valid `test.yaml` that breaks a fuzzy rule into four signals, one assertion each, with an `assumes` on the Test and on the assertion whose `grep` relies on one. */

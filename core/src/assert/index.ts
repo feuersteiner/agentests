@@ -1,4 +1,5 @@
 import type { AgentTestEngines } from '../engines/types.ts';
+import { toLines } from '../sources/index.ts';
 import type { Source } from '../sources/index.ts';
 import type {
 	AgentTestAssert,
@@ -29,6 +30,16 @@ const toOutcome = (
 	if (failure >= toUnits(warn)) return 'warn';
 	return undefined;
 };
+
+/**
+ * What an assertion judges in a source, each input on its own: with `each: file`, the whole
+ * content, once; with `each: line`, each line holding a non-whitespace character, without its line
+ * ending, so blank and whitespace-only lines and an empty source give no input and clear.
+ */
+const toInputs = (source: Source, { each }: AgentTestAssertion): string[] =>
+	each === 'file'
+		? [source.open()]
+		: toLines(source.open()).filter((line) => line.trim().length > 0);
 
 /** Judges the sources a Test inspects. */
 export class AssertOrchestrator {
@@ -61,31 +72,51 @@ export class AssertOrchestrator {
 		return findings;
 	};
 
-	/** The source's outcome on the assertion: grep first, then the decide score on the description, through its failure score; a source grep clears never reaches the model. A failure or warning is logged. */
+	/**
+	 * The source's outcome on the assertion: the worst outcome among the inputs it judges, so one
+	 * failing input fails the source and, failing none, one warning input warns it. Every input
+	 * starts at once. A failure or warning is logged.
+	 */
 	private readonly judge = async (
 		source: Source,
 		assertion: AgentTestAssertion,
 		thresholds: AgentTestThresholds
 	): Promise<AgentTestFindingOutcome | undefined> => {
-		if (!(await this.failsGrep(source, assertion))) return undefined;
-		const outcome = toOutcome(await this.decideScore(source, assertion), thresholds);
+		const outcomes = await Promise.all(
+			toInputs(source, assertion).map((input) => this.judgeInput(input, assertion, thresholds))
+		);
+		const outcome = outcomes.includes('fail')
+			? 'fail'
+			: outcomes.includes('warn')
+				? 'warn'
+				: undefined;
 		if (outcome === 'fail') console.log(`${source.path} has failed ${assertion.id}`);
 		if (outcome === 'warn') console.log(`${source.path} has warned on ${assertion.id}`);
 		return outcome;
 	};
 
-	/** Fails when the assertion has no grep or the content matches it at least once. */
+	/** One input's outcome: grep first, then the decide score on the description, through its failure score; an input grep clears never reaches the model. */
+	private readonly judgeInput = async (
+		input: string,
+		assertion: AgentTestAssertion,
+		thresholds: AgentTestThresholds
+	): Promise<AgentTestFindingOutcome | undefined> => {
+		if (!(await this.failsGrep(input, assertion))) return undefined;
+		return toOutcome(await this.decideScore(input, assertion), thresholds);
+	};
+
+	/** Fails when the assertion has no grep or the input matches it at least once. */
 	private readonly failsGrep = async (
-		source: Source,
+		input: string,
 		{ grep }: AgentTestAssertion
 	): Promise<boolean> => {
 		if (grep === undefined) return true;
-		return (await this.engines.grep(source.open(), grep)) > 0;
+		return (await this.engines.grep(input, grep)) > 0;
 	};
 
-	/** The decide score: how likely the content satisfies the assertion's description. */
+	/** The decide score: how likely the input satisfies the assertion's description. */
 	private readonly decideScore = async (
-		source: Source,
+		input: string,
 		{ description }: AgentTestAssertion
-	): Promise<number> => this.engines.decide(source.open(), description);
+	): Promise<number> => this.engines.decide(input, description);
 }

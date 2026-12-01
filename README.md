@@ -139,7 +139,7 @@ decision now reaches every commit. `npx agentests run` checks the whole reposito
   reliably. agentests has your agent split it into narrow yes-or-no questions, with local text
   checks first. The text checks, the order of stages and the exit codes are deterministic.
 - **Fewer tokens, faster runs.** `glob` and `grep` run locally and cost nothing, so a model sees
-  only the files they could not clear, one small question per call.
+  only the lines, or whole files, they could not clear, one small question per call.
 - **Proved on your own evals.** A compiled Test comes with its own cases and the outcome each must
   get. `eval` shows whether it holds before it blocks a single commit, and again when you change
   models.
@@ -166,10 +166,10 @@ warnings, ending the line with `, <n> warning(s)`. Exit codes: `0` clean or only
 failing Test or an eval mismatch, `2` a setup error such as a missing key, no Tests, or an
 invalid file.
 
-The model scores how likely a source satisfies an assertion's `description`; one minus that score is
-the failure score. A failure score at or above `fail` fails the assertion, at or above `warn` and
-below `fail` warns, and below `warn` clears: a warning is for a fuzzy case. The comparison is exact
-to nine decimals. Without a gate, one failing assertion fails the Test and the run; a warning
+The model scores how likely a line, or a whole file with `each: file`, satisfies an assertion's
+`description`; one minus that score is the failure score. A failure score at or above `fail` fails
+the assertion, at or above `warn` and below `fail` warns, and below `warn` clears: a warning is for
+a fuzzy case. The comparison is exact to nine decimals. Without a gate, one failing assertion fails the Test and the run; a warning
 alone fails neither, and an eval whose only findings are warnings gets `pass`. A `test.yaml` may set
 either threshold, from 0 to 1, with `warn` at most `fail`; each one left out takes its default,
 shown here:
@@ -224,6 +224,36 @@ assert:
     description: The text makes no promise of a result.
     error: Describe the typical result, or link the terms.
     assumes: Legal forbids result guarantees in marketing copy.
+```
+
+Each assertion judges line by line or the whole file, set with `each`. The default, `line`, judges
+each line that is not blank on its own, without the lines around it: the `grep` runs on each line,
+and only the lines it matches go to the model, one call each. `each: file` sends the whole file
+instead, in one call. A file fails an assertion when one of its lines fails, warns when one warns,
+and gets one finding either way. `select` always sees the whole file. Model calls for one file and
+one assertion:
+
+| `each`          | With a `grep`                                   | Without a `grep`               |
+| --------------- | ----------------------------------------------- | ------------------------------ |
+| `line`, default | One per line the `grep` matches                 | One per line that is not blank |
+| `file`          | One when the `grep` matches anywhere, else none | One                            |
+
+So a 400-line file with two matching lines costs two short calls line by line, and one long call
+as a whole file. Without a `grep`, line by line costs a call for every line, so pair it with a
+`grep`. Blank lines are skipped and an empty file passes. With `each: line`, `^` and `$` in a
+`grep` match at each line, and a pattern cannot span two lines. Choose `file` when the question
+needs more than one line: a function and its doc comment, the first line of a file, or something
+the file must contain:
+
+```yaml
+assert:
+  - id: no-guarantees
+    description: The text makes no promise of a result.
+    error: Describe the typical result, or link the terms.
+  - id: doc-matches-code
+    description: Every function with a doc comment does what that comment states.
+    error: Update the comment or the code.
+    each: file
 ```
 
 `agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
