@@ -169,16 +169,16 @@ describe('agentests run', () => {
 		});
 	});
 
-	test.each(['DECISION_KEY', 'REASONING_KEY'])(
-		'a missing %s exits 2 naming it, even for glob and grep only Tests',
-		async (name) => {
-			await inTempRepo({ ...setup, 'src/a.ts': '// TODO\n' }, (dir) => {
-				const result = runCli(['run'], { cwd: dir, env: toCliEnv({ ...ENV, [name]: undefined }) });
-				expect(result.exitCode).toBe(2);
-				expect(result.stderr).toBe(`Error: Missing environment variable: ${name}\n`);
+	test('a missing DECISION_KEY exits 2 naming it, even for glob and grep only Tests', async () => {
+		await inTempRepo({ ...setup, 'src/a.ts': '// TODO\n' }, (dir) => {
+			const result = runCli(['run'], {
+				cwd: dir,
+				env: toCliEnv({ ...ENV, DECISION_KEY: undefined })
 			});
-		}
-	);
+			expect(result.exitCode).toBe(2);
+			expect(result.stderr).toBe('Error: Missing environment variable: DECISION_KEY\n');
+		});
+	});
 
 	test('outside a Git repository exits 2', async () => {
 		await inTempDir({ ...setup, 'src/a.ts': '// TODO\n' }, (dir) => {

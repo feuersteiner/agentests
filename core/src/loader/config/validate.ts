@@ -13,38 +13,43 @@ export const validateConfig = (value: unknown): AgentTestConfig => {
 	return result.data;
 };
 
-/** Config sections agentests no longer reads: each held only a `threshold`, and the config takes none. */
-const REMOVED_SECTIONS = ['select', 'assert'];
+/** Config sections agentests no longer reads, each with why it goes: `select` and `assert` held only a `threshold`, and `reasoning` named the removed reasoning model. */
+const REMOVED_SECTIONS: Record<string, string> = {
+	select: 'the config takes no threshold',
+	assert: 'the config takes no threshold',
+	reasoning: 'the decision model judges every assertion'
+};
 
 /** Schema problems as `path: message` lines; a removed section says to remove it instead of `Unknown field`. */
 const schemaProblems = (issues: z.core.$ZodIssue[]): string[] =>
 	issues.flatMap((issue) => {
 		if (issue.code !== 'unrecognized_keys' || issue.path.length) return describeIssues([issue]);
-		const removed = issue.keys.filter((key) => REMOVED_SECTIONS.includes(key));
-		const unknown = issue.keys.filter((key) => !REMOVED_SECTIONS.includes(key));
+		const removed = issue.keys.filter((key) => Object.hasOwn(REMOVED_SECTIONS, key));
+		const unknown = issue.keys.filter((key) => !Object.hasOwn(REMOVED_SECTIONS, key));
 		return [
 			...removed.map(
-				(key) =>
-					`${key}: No longer supported; the config takes no threshold, so remove this section`
+				(key) => `${key}: No longer supported; ${REMOVED_SECTIONS[key]}, so remove this section`
 			),
 			...(unknown.length ? describeIssues([{ ...issue, keys: unknown }]) : [])
 		];
 	});
 
-/** Problems the schema cannot express: unsafe model URLs and leading `!` ignore globs. */
+/** Problems the schema cannot express: an unsafe decision model URL and leading `!` ignore globs. */
 const configProblems = (config: AgentTestConfig): string[] => [
-	...(['decision', 'reasoning'] as const).flatMap((field) => {
-		const value = config[field].url;
-		const url = new URL(value);
-		const valid =
-			!url.username &&
-			!url.password &&
-			!value.includes('?') &&
-			!value.includes('#') &&
-			(url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === 'localhost'));
-		return valid
-			? []
-			: [`${field}.url: Expected HTTPS or HTTP localhost without credentials, query, or fragment`];
-	}),
+	...(isSafeUrl(config.decision.url)
+		? []
+		: ['decision.url: Expected HTTPS or HTTP localhost without credentials, query, or fragment']),
 	...globProblems('ignore', config.ignore)
 ];
+
+/** Whether a model URL is HTTPS, or HTTP on localhost, without credentials, query, or fragment. */
+const isSafeUrl = (value: string): boolean => {
+	const url = new URL(value);
+	return (
+		!url.username &&
+		!url.password &&
+		!value.includes('?') &&
+		!value.includes('#') &&
+		(url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === 'localhost'))
+	);
+};

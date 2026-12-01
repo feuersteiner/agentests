@@ -8,11 +8,6 @@ const CONFIG_WITHOUT_IGNORE = `decision:
   url: https://decision.invalid/v1
   model: test-decision
   apiKeyEnv: DECISION_KEY
-reasoning:
-  api: openai
-  url: https://reasoning.invalid/v1
-  model: test-reasoning
-  apiKeyEnv: REASONING_KEY
 `;
 
 describe('parseConfig', () => {
@@ -27,6 +22,13 @@ describe('parseConfig', () => {
 		['an empty list', 'ignore: []\n', []]
 	])('a given ignore replaces the default: %s', (_name, ignoreYaml, expected) => {
 		expect(parseConfig(ignoreYaml + CONFIG_WITHOUT_IGNORE).ignore).toEqual(expected);
+	});
+
+	test('a config that still names a reasoning model is rejected', () => {
+		const yaml = `${CONFIG_WITHOUT_IGNORE}reasoning:\n  api: openai\n  url: https://reasoning.invalid/v1\n  model: test-reasoning\n  apiKeyEnv: REASONING_KEY\n`;
+		expect(() => parseConfig(yaml)).toThrow(
+			'reasoning: No longer supported; the decision model judges every assertion, so remove this section'
+		);
 	});
 
 	test('a config that still sets the select and assert thresholds is rejected', () => {

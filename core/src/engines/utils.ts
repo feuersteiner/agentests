@@ -1,9 +1,9 @@
-import type { AgentTestDecisionConfig, AgentTestEnv, AgentTestReasoningConfig } from './types.ts';
+import type { AgentTestDecisionConfig, AgentTestEnv } from './types.ts';
 
 /**
- * Shared system instructions for scoring the passing condition: the reason engine's system role
- * (JSON `{ input, criterion }` payload) and the decide engine's boolean-question preamble,
- * immediately followed by the raw criterion text.
+ * System instructions for scoring the passing condition: the decide engine's boolean-question
+ * preamble, immediately followed by the raw criterion text. The criterion "given as a field" dates
+ * from the removed reason engine; the text stays as the model fixtures were proved with.
  */
 export const RUN_SYSTEM_PROMPT = [
 	'You are a strict, calibrated reviewer for automated repository tests.',
@@ -33,10 +33,7 @@ export const RUN_SYSTEM_PROMPT = [
 ].join('\n');
 
 /** Resolves the API key from its variable in `env`, or throws, and the base URL; called when an engine is created. */
-export const providerSettings = (
-	config: AgentTestDecisionConfig | AgentTestReasoningConfig,
-	env: AgentTestEnv
-) => {
+export const providerSettings = (config: AgentTestDecisionConfig, env: AgentTestEnv) => {
 	const apiKey = env[config.apiKeyEnv];
 	if (!apiKey?.trim()) throw new Error(`Missing environment variable: ${config.apiKeyEnv}`);
 	return { apiKey, baseURL: config.url.replace(/\/$/, '') };

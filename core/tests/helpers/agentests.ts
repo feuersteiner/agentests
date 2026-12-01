@@ -3,21 +3,15 @@ import { ENV } from './fixtures.ts';
 import type { AgentTestEngine, AgentTestEngines } from '../../src/engines/types.ts';
 import type { AgentTestConfig } from '../../src/loader/types.ts';
 
-/** An engine standing in for a model engine nobody stubbed: rejects instead of reaching a model. */
-const unreachable =
-	(engine: 'decide' | 'reason'): AgentTestEngine =>
-	async () => {
-		throw new Error(`StubAgentests: ${engine} is not stubbed and never reaches a model`);
-	};
+/** An engine standing in for the decision model when nobody stubbed it: rejects instead of reaching a model. */
+const unreachable: AgentTestEngine = async () => {
+	throw new Error('StubAgentests: decide is not stubbed and never reaches a model');
+};
 
-/** The real `Agentests` built with `ENV`, with the given engines stubbed; decide and reason that are not given reject, glob and grep stay real unless given. */
+/** The real `Agentests` built with `ENV`, with the given engines stubbed; decide, when not given, rejects, glob and grep stay real unless given. */
 export class StubAgentests extends Agentests {
 	constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {}) {
 		super(config, ENV);
-		Object.assign(
-			this.engines,
-			{ decide: unreachable('decide'), reason: unreachable('reason') },
-			stubs
-		);
+		Object.assign(this.engines, { decide: unreachable }, stubs);
 	}
 }

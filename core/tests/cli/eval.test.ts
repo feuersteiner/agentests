@@ -122,7 +122,7 @@ describe('agentests eval', () => {
 			name: 'a missing API key',
 			files: { ...configFile(), ...testFolder(validTest(), MATCHING) },
 			args: ['eval'],
-			env: { REASONING_KEY: 'fake-reasoning-key' },
+			env: {},
 			message: 'Missing environment variable: DECISION_KEY'
 		}
 	];

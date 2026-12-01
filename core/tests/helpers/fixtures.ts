@@ -5,13 +5,10 @@ import type { AgentTestEnv } from '../../src/engines/types.ts';
 import type { AgentTestOutcome } from '../../src/eval/types.ts';
 import type { AgentTestConfig, AgentTestDefinition } from '../../src/loader/types.ts';
 
-/** Fake values for the two key variables `validConfig` names; never a real key. */
-export const ENV: AgentTestEnv = {
-	DECISION_KEY: 'fake-decision-key',
-	REASONING_KEY: 'fake-reasoning-key'
-};
+/** A fake value for the key variable `validConfig` names; never a real key. */
+export const ENV: AgentTestEnv = { DECISION_KEY: 'fake-decision-key' };
 
-/** A complete config with unreachable model URLs and the loader's default `ignore`. */
+/** A complete config with an unreachable decision model URL and the loader's default `ignore`. */
 export const validConfig = (overrides: Partial<AgentTestConfig> = {}): AgentTestConfig => ({
 	ignore: AgentTestConfigSchema.shape.ignore.parse(undefined),
 	decision: {
@@ -19,12 +16,6 @@ export const validConfig = (overrides: Partial<AgentTestConfig> = {}): AgentTest
 		url: 'https://decision.invalid/v1',
 		model: 'test-decision',
 		apiKeyEnv: 'DECISION_KEY'
-	},
-	reasoning: {
-		api: 'openai',
-		url: 'https://reasoning.invalid/v1',
-		model: 'test-reasoning',
-		apiKeyEnv: 'REASONING_KEY'
 	},
 	...overrides
 });

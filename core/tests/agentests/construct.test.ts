@@ -20,19 +20,16 @@ const createOffline = <T>(create: () => T): { created: T; fetches: number } => {
 
 describe('new Agentests', () => {
 	test.each([
-		['DECISION_KEY', 'missing', { REASONING_KEY: 'fake-reasoning-key' }],
-		['DECISION_KEY', 'empty', { DECISION_KEY: '', REASONING_KEY: 'fake-reasoning-key' }],
-		['DECISION_KEY', 'blank', { DECISION_KEY: '  ', REASONING_KEY: 'fake-reasoning-key' }],
-		['REASONING_KEY', 'missing', { DECISION_KEY: 'fake-decision-key' }],
-		['REASONING_KEY', 'empty', { DECISION_KEY: 'fake-decision-key', REASONING_KEY: '' }],
-		['REASONING_KEY', 'blank', { DECISION_KEY: 'fake-decision-key', REASONING_KEY: '\t' }]
+		['DECISION_KEY', 'missing', {}],
+		['DECISION_KEY', 'empty', { DECISION_KEY: '' }],
+		['DECISION_KEY', 'blank', { DECISION_KEY: '  ' }]
 	] as [string, string, AgentTestEnv][])('throws naming %s when it is %s', (variable, _, env) => {
 		expect(() => new Agentests(validConfig(), env)).toThrow(
 			`Missing environment variable: ${variable}`
 		);
 	});
 
-	test('constructs without a network request when both keys are present', () => {
+	test('constructs without a network request when the decision key is present', () => {
 		const { created, fetches } = createOffline(() => new Agentests(validConfig(), ENV));
 		expect(created).toBeInstanceOf(Agentests);
 		expect(fetches).toBe(0);

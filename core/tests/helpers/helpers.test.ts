@@ -7,7 +7,7 @@ import { StubAgentests } from './agentests.ts';
 import { runCli } from './cli.ts';
 import { stubEngines } from './engines.ts';
 import { inDecisionServer } from './decisions.ts';
-import { configFile, ENV, testFolder, toYaml, validConfig, validTest } from './fixtures.ts';
+import { configFile, testFolder, toYaml, validConfig, validTest } from './fixtures.ts';
 import { commitAll, git, initRepo, inTempRepo } from './git.ts';
 import { inTempDir, makeTempDir, removeDir, writeFiles } from './temp.ts';
 
@@ -101,18 +101,11 @@ describe('StubAgentests', () => {
 		assert: [{ id: 'fine', description: 'Fine.', error: 'Not fine.' }]
 	});
 
-	/** StubAgentests with its engines exposed, to call reason, which no Test reaches. */
-	class ExposedAgentests extends StubAgentests {
-		public readonly reason = (): Promise<number> => this.engines.reason('text', 'Fine?');
-	}
-
-	test('rejects instead of reaching a decide or reason that is not stubbed', async () => {
+	test('rejects instead of reaching a decide that is not stubbed', async () => {
 		await inTempRepo({ ...files, ...testFolder(modelTest) }, async () => {
 			await expect(new StubAgentests(validConfig()).run({ kind: 'all' })).rejects.toThrow(
 				'decide is not stubbed'
 			);
-			const tests = new ExposedAgentests(validConfig(), { decide: async () => 0 });
-			await expect(tests.reason()).rejects.toThrow('reason is not stubbed');
 		});
 	});
 
@@ -123,8 +116,6 @@ describe('StubAgentests', () => {
 			const failing = new StubAgentests(validConfig(), { decide: async () => 0 });
 			const [result] = await failing.run({ kind: 'all' });
 			expect(result?.findings.map(({ source }) => source.path)).toEqual(['src/a.ts']);
-			const exposed = new ExposedAgentests(validConfig(), { reason: async () => 0.5 });
-			expect(await exposed.reason()).toBe(0.5);
 		});
 	});
 });
@@ -171,13 +162,10 @@ describe('runCli', () => {
 					'src/a.ts': '// TODO\n'
 				};
 				await inTempRepo(files, (dir) => {
-					const hidden = runCli(['run'], { cwd: dir, env: { REASONING_KEY: ENV.REASONING_KEY! } });
+					const hidden = runCli(['run'], { cwd: dir, env: {} });
 					expect(hidden.exitCode).toBe(2);
 					expect(hidden.stderr).toContain(`Missing environment variable: ${leaked}`);
-					const given = runCli(['run'], {
-						cwd: dir,
-						env: { [leaked]: 'fake', REASONING_KEY: 'fake' }
-					});
+					const given = runCli(['run'], { cwd: dir, env: { [leaked]: 'fake' } });
 					expect(given.lines).toContain('src/a.ts  no-todo/no-todo  Remove the TODO.');
 					expect(given.exitCode).toBe(1);
 				});
@@ -193,7 +181,7 @@ describe('runCli', () => {
 				...configFile({ decision: { ...validConfig().decision, url } }),
 				...testFolder(validTest()),
 				'src/a.ts': '// TODO\n',
-				'.env': 'DECISION_KEY=fake\nREASONING_KEY=fake\n'
+				'.env': 'DECISION_KEY=fake\n'
 			};
 			await inTempRepo(files, (dir) => {
 				const result = runCli(['run'], { cwd: dir });

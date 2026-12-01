@@ -78,7 +78,7 @@ describe('AssertOrchestrator.run', () => {
 		]);
 	});
 
-	test('an assertion without grep calls decide alone, never reason', async () => {
+	test('an assertion without grep calls decide alone', async () => {
 		const { engines, calls } = stubEngines({ decide: () => 0 });
 		const findings = await toOrchestrator(engines).run([toAssertion()], [source]);
 		expect(calls.map(({ engine }) => engine)).toEqual(['decide']);
