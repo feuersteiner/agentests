@@ -634,3 +634,21 @@ describe('SelectOrchestrator ignore marker', () => {
 		expect(kept.opens).toBe(1);
 	});
 });
+
+describe('SelectOrchestrator ignore marker with an id a library caller gives', () => {
+	test.each([
+		['the marker written as given', '// ignore-agentests-a.b+(c)', []],
+		['text the id would match as a pattern', '// ignore-agentests-aXbbc', ['src/a.ts']]
+	])('an id holding pattern syntax is matched as written: %s', async (_, content, paths) => {
+		const { engines } = stubEngines();
+		const sources = [new InMemorySource('src/a.ts', content)];
+		const selected = await selectWith(engines).run(undefined, sources, 'a.b+(c)');
+		expect(pathsOf(selected)).toEqual(paths);
+	});
+
+	test('an id that is not a valid pattern does not throw', async () => {
+		const { engines } = stubEngines();
+		const sources = [new InMemorySource('src/a.ts', '// ignore-agentests-x[')];
+		expect(pathsOf(await selectWith(engines).run(undefined, sources, 'x['))).toEqual([]);
+	});
+});

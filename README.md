@@ -347,10 +347,12 @@ agentests reads no language, so the text counts wherever it stands, in a comment
 whole and in lowercase: `ignore-agentests-brand` does not turn off a Test `brand-voice`, and
 `ignore-agentests-brand-voice` does not turn off a Test `brand`. It covers the whole file, never a
 line, and that one Test, which then neither selects the file nor asks the model about it; every
-other Test judges the file as before. A directory is never turned off. Where the Test's `select`
-would keep the file or ask a `decide` about it, `run` and `eval` print
-`<path> has been ignored by ignore-agentests-<id>`, and an eval whose only file is turned off gets
-`skip`.
+other Test judges the file as before. A directory is never turned off, so a folder holding the file
+is still inspected wherever the Test's `select` keeps folders, as with no `select` or a `glob` such
+as `src/**`. Where the Test's `select` would keep the file or ask a `decide` about it, `run` and
+`eval` print `<path> has been ignored by ignore-agentests-<id>`. An eval gets `skip` only when
+nothing at all is selected: an eval whose only file is turned off gets `skip` when the file sits at
+the eval's root or the `select` keeps none of its folders, and is judged on those folders otherwise.
 
 `agentests.config.yaml` names the `decision` model, which judges the `description` of each
 assertion without a `count` and a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,

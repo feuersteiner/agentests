@@ -18,13 +18,14 @@ interface Marker {
  * included, and whole: no ASCII letter, digit, or underscore right before or after it, with or
  * without one hyphen between, so the marker of `brand` does not match inside
  * `ignore-agentests-brand-voice` or `no-ignore-agentests-brand`, while `<!--ignore-agentests-brand-->`
- * still holds it. A Test id is lowercase kebab-case, never with two hyphens in a row or a final
- * one, so it holds no character a pattern reads specially and the marker of a longer id always goes
- * on with a hyphen and a letter or digit.
+ * still holds it. A loaded Test id is lowercase kebab-case, never with two hyphens in a row or a
+ * final one, so the marker of a longer id always goes on with a hyphen and a letter or digit. The
+ * id is escaped, so a library caller's id is matched as written too, whatever characters it holds.
  */
 const toMarker = (id: string): Marker => {
 	const text = `ignore-agentests-${id}`;
-	return { text, pattern: new RegExp(`(?<!\\w-?)${text}(?!-?\\w)`) };
+	const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return { text, pattern: new RegExp(`(?<!\\w-?)${escaped}(?!-?\\w)`) };
 };
 
 /** Picks the sources a Test inspects. */
@@ -39,7 +40,8 @@ export class SelectOrchestrator {
 	 * The sources the Test's select keeps, in input order, each once however many selectors keep it;
 	 * every source when the Test has no select. Given the Test's `id`, a file whose content holds its
 	 * ignore marker is never kept, and is read for it only once the source would be kept or asked
-	 * about with a decide, so it costs that Test no model call; a directory is never ignored.
+	 * about with a decide, so it costs that Test no model call; a directory is never ignored, so a
+	 * folder holding only ignored files is still kept wherever the select keeps it.
 	 */
 	public readonly run = async (
 		select: AgentTestSelect | undefined,
