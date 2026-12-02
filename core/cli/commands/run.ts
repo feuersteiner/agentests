@@ -5,6 +5,7 @@ import { loadConfig } from '../../src/loader/index.ts';
 import type { AgentTestScope } from '../../src/scope/types.ts';
 import { message } from '../helpers/error.ts';
 import { toQuote } from '../helpers/quote.ts';
+import { createReport } from '../helpers/report.ts';
 
 type Flags = Parameters<Handler>[0]['flags'];
 
@@ -64,13 +65,17 @@ export const runCommand: Command = command({
 	flags: [
 		{ name: 'changed', type: 'boolean', description: 'Select uncommitted files.' },
 		{ name: 'staged', type: 'boolean', description: 'Select staged files.' },
-		{ name: 'base', type: 'string', description: 'Select changes against a base ref.' }
+		{ name: 'base', type: 'string', description: 'Select changes against a base ref.' },
+		{ name: 'report', type: 'boolean', description: 'Print the model calls and tokens used.' }
 	],
 	handler: async ({ params, flags }): Promise<void> => {
 		try {
 			const scope = toScope(flags);
-			const results = await new Agentests(loadConfig(), process.env).run(scope, params.id);
+			const report = flags.report === true ? createReport() : undefined;
+			const agentests = new Agentests(loadConfig(), process.env, report?.add);
+			const results = await agentests.run(scope, params.id);
 			for (const line of toLines(results)) console.log(line);
+			if (report) console.log(report.toLine());
 			process.exitCode = results.some(({ failed }) => failed) ? 1 : 0;
 		} catch (error) {
 			console.error(`Error: ${message(error)}`);

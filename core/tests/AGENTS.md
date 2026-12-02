@@ -96,7 +96,7 @@ const results = await new StubAgentests(validConfig(), { decide: async () => 0 }
 
 `decisions.ts`
 
-- `inDecisionServer = async <T>(probability: number, run: (url: string) => T | Promise<T>): Promise<T>`: runs with the base URL, on `localhost`, of a stub of the OpenAI decisions endpoint answering every question with `probability`, then always stops it. It runs in a child process, since `runCli` blocks the test's own; a config whose `decision.url` is that URL lets the built CLI reach `decide` without a model or the network.
+- `inDecisionServer = async <T>(probability: number, run: (url: string) => T | Promise<T>, usage?: DecisionUsage): Promise<T>`: runs with the base URL, on `localhost`, of a stub of the OpenAI decisions endpoint answering every question with `probability`, then always stops it. Given `usage`, `{ input_tokens, output_tokens }`, every answer carries it, as the OpenAI decisions API reports usage, and the first requests answer last, so concurrent answers arrive out of order; without it, answers carry no usage. It runs in a child process, since `runCli` blocks the test's own; a config whose `decision.url` is that URL lets the built CLI reach `decide` without a model or the network.
 
 ```ts
 await inDecisionServer(0, (url) =>

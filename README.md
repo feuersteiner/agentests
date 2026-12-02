@@ -160,6 +160,13 @@ Run each command as `npx agentests <command>`; an `[id]` names one Test, without
 - `eval [id]`: runs each eval folder as its own repository and reports whether it matches.
 - `run [id]`: checks the whole repository, or only `--changed`, `--staged`, or `--base <ref>` files.
 
+With `--report`, `run` and `eval` end with one more line, after everything else, such as
+`Report: 2 model call(s), 824 input token(s), 2 output token(s).`: the model calls the command made
+and the input and output tokens the provider reported for them, `not reported` when a call came
+back without that count. It changes neither the exit code nor anything printed before it, and is
+left out when the command stops with an error. It shows no spend: the config holds no prices and
+the providers do not return a cost.
+
 A finding prints as `<path>  <test>/<assertion>  <error>`, and a warning as
 `<path>  <test>/<assertion>  Warning: <error>`. An assertion judged line by line, the default,
 prints once for each line that fails or warns, as `<path>:<line>  <test>/<assertion>  <error>`
@@ -379,6 +386,10 @@ import { Agentests, loadConfig } from 'agentests';
 
 const results = await new Agentests(loadConfig(), process.env).run({ kind: 'staged' });
 ```
+
+A third argument, `(usage) => void`, receives each model call's `inputTokens` and `outputTokens`
+once the call answers, each `undefined` when the provider does not report it; it is how `--report`
+counts.
 
 Each result is a Test, whether it failed, and its findings, each with its `outcome`, `fail` or
 `warn`, as the gate settles it, its `lines`, each with its `line` number, its `quote` as the file

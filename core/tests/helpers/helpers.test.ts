@@ -138,6 +138,24 @@ describe('inDecisionServer', () => {
 		expect(decisions).toStartWith('http://localhost:');
 		await expect(fetch(decisions, { method: 'POST', body: '{}' })).rejects.toThrow();
 	});
+
+	test('adds the usage it is given to every answer', async () => {
+		const usage = { input_tokens: 12, output_tokens: 1 };
+		await inDecisionServer(
+			1,
+			async (url) => {
+				const response = await fetch(`${url}/decisions`, {
+					method: 'POST',
+					body: JSON.stringify({ questions: [{ name: 'a' }] })
+				});
+				expect(await response.json()).toEqual({
+					answers: [{ type: 'predicate', name: 'a', probability: 1 }],
+					usage
+				});
+			},
+			usage
+		);
+	});
 });
 
 describe('runCli', () => {

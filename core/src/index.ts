@@ -1,7 +1,7 @@
 import { AssertOrchestrator } from './assert/index.ts';
 import type { AgentTestResult } from './assert/types.ts';
 import { createEngines } from './engines/index.ts';
-import type { AgentTestEngines, AgentTestEnv } from './engines/types.ts';
+import type { AgentTestEngines, AgentTestEnv, AgentTestUsageListener } from './engines/types.ts';
 import { EvalOrchestrator } from './eval/index.ts';
 import type {
 	AgentTestEvalDefinition,
@@ -18,7 +18,8 @@ import type { Source } from './sources/index.ts';
 
 /**
  * The main class: builds every component from the config and the environment, and coordinates a run or an eval.
- * Throws when the environment lacks the decision API key.
+ * Throws when the environment lacks the decision API key. `onUsage`, when given, receives the token
+ * usage of each model call once it answers, whichever run or eval makes it.
  */
 export class Agentests {
 	protected readonly engines: AgentTestEngines;
@@ -28,8 +29,8 @@ export class Agentests {
 	private readonly gate: GateOrchestrator;
 	private readonly evaluate: EvalOrchestrator;
 
-	constructor(config: AgentTestConfig, env: AgentTestEnv) {
-		this.engines = createEngines(config, env);
+	constructor(config: AgentTestConfig, env: AgentTestEnv, onUsage?: AgentTestUsageListener) {
+		this.engines = createEngines(config, env, onUsage);
 		this.scope = new ScopeOrchestrator(config.ignore);
 		this.select = new SelectOrchestrator(this.engines);
 		this.assert = new AssertOrchestrator(this.engines);

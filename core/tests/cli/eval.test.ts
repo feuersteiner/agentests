@@ -365,3 +365,54 @@ describe('agentests eval with an ignore marker and folders', () => {
 		});
 	});
 });
+
+describe('agentests eval --report', () => {
+	/** `no-todo` with its matching evals, which reach the model once, and `no-fixme` with two evals reaching it once each, one of them a mismatch. */
+	const toFiles = (url: string): Record<string, string> => ({
+		...configAt(url),
+		...testFolder(validTest(), MATCHING),
+		...testFolder(noFixme, {
+			fixme: { expect: 'fail', files: { 'src/a.ts': '// FIXME\n' } },
+			wrong: { expect: 'pass', files: { 'src/a.ts': '// FIXME\n' } }
+		})
+	});
+
+	test('prints the Report line after the count line, summing the model calls of every Test and eval, with the exit code unchanged', async () => {
+		await inDecisionServer(
+			0,
+			(url) =>
+				inTempDir(toFiles(url), (dir) => {
+					const plain = runCli(['eval'], { cwd: dir, env: KEYS });
+					const reported = runCli(['eval', '--report'], { cwd: dir, env: KEYS });
+					expect(plain.exitCode).toBe(1);
+					expect(reported.exitCode).toBe(1);
+					expect(plain.lines.at(-1)).toBe('4 of 5 eval(s) match.');
+					expect(reported.stdout).toBe(
+						`${plain.stdout}Report: 3 model call(s), 150 input token(s), 9 output token(s).\n`
+					);
+				}),
+			{ input_tokens: 50, output_tokens: 3 }
+		);
+	});
+
+	test('reports zero model calls when no eval reaches the model', async () => {
+		const evals = { clean: MATCHING.clean, empty: MATCHING.empty };
+		await inTempDir({ ...configFile(), ...testFolder(validTest(), evals) }, (dir) => {
+			const result = runCli(['eval', '--report'], { cwd: dir, env: KEYS });
+			expect(result.exitCode).toBe(0);
+			expect(result.lines.slice(-2)).toEqual([
+				'2 of 2 eval(s) match.',
+				'Report: 0 model call(s), 0 input token(s), 0 output token(s).'
+			]);
+		});
+	});
+
+	test('eval --help names --report', async () => {
+		await inTempDir({}, (dir) => {
+			const result = runCli(['eval', '--help'], { cwd: dir });
+			expect(result.exitCode).toBe(0);
+			expect(result.stdout).toContain('--report');
+			expect(result.stdout).toContain('Print the model calls and tokens used.');
+		});
+	});
+});
