@@ -4,6 +4,7 @@ import type { AgentTestFindingOutcome, AgentTestResult } from '../../src/assert/
 import { loadConfig } from '../../src/loader/index.ts';
 import type { AgentTestScope } from '../../src/scope/types.ts';
 import { message } from '../helpers/error.ts';
+import { toQuote } from '../helpers/quote.ts';
 
 type Flags = Parameters<Handler>[0]['flags'];
 
@@ -15,40 +16,6 @@ const toScope = ({ changed, staged, base }: Flags): AgentTestScope => {
 	if (staged === true) return { kind: 'staged' };
 	if (typeof base === 'string') return { kind: 'base', ref: base };
 	return { kind: 'all' };
-};
-
-/** The most grapheme clusters a printed quote holds, its ellipsis included. */
-const QUOTE_LENGTH = 120;
-
-/** Splits text into what a reader sees as one character each. */
-const GRAPHEMES = new Intl.Segmenter('en', { granularity: 'grapheme' });
-
-/**
- * What `JSON.stringify` leaves unescaped that a terminal may act on or show out of order: DEL,
- * the C1 controls, the line and paragraph separators, and the bidirectional marks and controls.
- */
-const UNSAFE =
-	/[\u{7f}-\u{9f}\u{61c}\u{200e}\u{200f}\u{2028}\u{2029}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu;
-
-/**
- * A line's text as one safe printed field: trimmed, cut to `QUOTE_LENGTH` grapheme clusters, the
- * last one replaced by `…` when it is longer, never splitting a character, then written as a JSON
- * string, with every control and the characters `UNSAFE` names escaped, so it stays on one line,
- * moves no cursor, and parses back with `JSON.parse`.
- */
-const toQuote = (text: string): string => {
-	const trimmed = text.trim();
-	const clusters: string[] = [];
-	for (const { segment } of GRAPHEMES.segment(trimmed)) {
-		clusters.push(segment);
-		if (clusters.length > QUOTE_LENGTH) break;
-	}
-	const shown =
-		clusters.length > QUOTE_LENGTH ? `${clusters.slice(0, QUOTE_LENGTH - 1).join('')}…` : trimmed;
-	return JSON.stringify(shown).replace(
-		UNSAFE,
-		(character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
-	);
 };
 
 /** What one printed finding says besides its path, Test, and assertion: a finding, or one of its lines. */

@@ -5,6 +5,8 @@ import { createGlobEngine } from './glob.ts';
 import { createGrepEngine } from './grep.ts';
 import { createWordEngine } from './word.ts';
 
+export { forEachChar } from './count.ts';
+
 /** Creates independent pattern caches and a lazily initialized decision model; throws when its API key is missing from `env`. */
 export const createEngines = (
 	settings: AgentTestEnginesConfig,
