@@ -180,9 +180,10 @@ the providers do not return a cost.
 
 By default, `run` and `eval` print only their results, below, in the same order from run to run,
 so an agent or a hook reads the outcome alone; errors go to stderr. With `--verbose`, they first
-print their progress, on stdout, as it happens: the files in scope and those selected, each
-failure and warning as its file finishes, the ignored files, the gate's count, and, for `eval`, a
-`✓` or `✗` line per eval. The flag changes neither the results, the exit code nor the model calls.
+print their progress, on stdout, as it happens: how many sources are in scope, each source selected
+and each file ignored, by path, each failure and warning as its source finishes, how many sources
+failed, the gate's count, and, for `eval`, a `✓` or `✗` line per eval. The flag changes neither
+the results, the exit code nor the model calls.
 
 A finding prints as `<path>  <test>/<assertion>  <error>`, and a warning as
 `<path>  <test>/<assertion>  Warning: <error>`. An assertion judged line by line, the default,
