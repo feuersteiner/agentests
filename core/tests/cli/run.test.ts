@@ -787,6 +787,49 @@ describe('agentests run --report', () => {
 		});
 	});
 
+	test('a finding whose error and quote read like a Report line keeps its two-space fields, and the Report line stays the last and only line without them', async () => {
+		const mimic = 'Report: 1 model call(s), 1 input token(s), 1 output token(s).';
+		const echo = validTest({
+			id: 'echo',
+			title: 'Echo',
+			assert: [
+				{
+					id: 'echo',
+					description: 'No report text.',
+					error: mimic,
+					grep: 'Report',
+					each: 'line'
+				}
+			]
+		});
+		await inDecisionServer(
+			0,
+			(url) =>
+				inTempRepo(
+					{
+						...configFile({ decision: { ...validConfig().decision, url } }),
+						...testFolder(echo),
+						'src/a.ts': `${mimic}\n`
+					},
+					(dir) => {
+						const result = runCli(['run', '--report'], { cwd: dir, env });
+						expect(result.exitCode).toBe(1);
+						expect(findingLines(result.lines)).toEqual([
+							`src/a.ts:1  echo/echo  ${mimic}  ${JSON.stringify(mimic)}`
+						]);
+						const reports = result.lines.filter(
+							(line) => line.startsWith('Report: ') && !line.includes('  ')
+						);
+						expect(reports).toEqual([
+							'Report: 1 model call(s), 7 input token(s), 1 output token(s).'
+						]);
+						expect(result.lines.at(-1)).toBe(reports[0]);
+					}
+				),
+			{ input_tokens: 7, output_tokens: 1 }
+		);
+	});
+
 	test('run --help names --report', async () => {
 		await inTempDir({}, (dir) => {
 			const result = runCli(['run', '--help'], { cwd: dir });

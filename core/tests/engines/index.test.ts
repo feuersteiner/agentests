@@ -60,4 +60,18 @@ describe('createEngines', () => {
 		const { word } = createEngines(settings, ENV);
 		expect(await word('TODO todo TODOS', 'todo')).toBe(2);
 	});
+
+	test('with a usage listener, returns the same five engines offline, and glob, grep, count, and word score as before without calling it', async () => {
+		const usages: unknown[] = [];
+		const { created, fetches } = createOffline(() =>
+			createEngines(settings, ENV, (usage) => usages.push(usage))
+		);
+		expect(Object.keys(created).sort()).toEqual(['count', 'decide', 'glob', 'grep', 'word']);
+		expect(fetches).toBe(0);
+		expect(await created.glob('src/a.ts', 'src/**/*.ts')).toBe(1);
+		expect(await created.grep('TODO one, TODO two', 'TODO')).toBe(2);
+		expect(await created.count('one two\nthree\n', 'words')).toBe(3);
+		expect(await created.word('TODO todo TODOS', 'todo')).toBe(2);
+		expect(usages).toEqual([]);
+	});
 });
