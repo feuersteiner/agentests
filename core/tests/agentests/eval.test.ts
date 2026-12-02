@@ -344,3 +344,36 @@ describe('Agentests.eval with several selectors', () => {
 		});
 	});
 });
+
+describe('Agentests.eval with count', () => {
+	/** A Test whose one assertion counts TODO markers over the whole file: at most one. */
+	const fewTodos = validTest({
+		id: 'few-todos',
+		title: 'Few TODOs',
+		assert: [
+			{
+				id: 'few-todos',
+				description: 'A file holds at most one TODO marker.',
+				error: 'Resolve the TODOs.',
+				each: 'file',
+				count: { mentions: { word: 'TODO', max: 1 } }
+			}
+		]
+	});
+
+	test('proves a Test of counts alone with no model call: decide is not stubbed and never reached', async () => {
+		const files = testFolder(fewTodos, {
+			one: { expect: 'pass', files: { 'src/a.ts': '// TODO once' } },
+			two: { expect: 'fail', files: { 'src/a.ts': '// TODO\n// todo again' } },
+			docs: { expect: 'skip', files: { 'docs/a.md': '// TODO TODO' } }
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig()).eval();
+			expect(result!.evals.map(({ actual, matches }) => [actual, matches])).toEqual([
+				['skip', true],
+				['pass', true],
+				['fail', true]
+			]);
+		});
+	});
+});

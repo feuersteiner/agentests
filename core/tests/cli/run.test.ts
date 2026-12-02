@@ -385,3 +385,44 @@ describe('agentests run with several selectors', () => {
 		});
 	});
 });
+
+describe('agentests run with count', () => {
+	/** A Test judged by a count alone: at most two lines per file under `docs/`. */
+	const short = validTest({
+		id: 'short-docs',
+		title: 'Short docs',
+		select: { glob: 'docs/**' },
+		assert: [
+			{
+				id: 'two-lines',
+				description: 'A doc holds at most two lines.',
+				error: 'Split the doc.',
+				each: 'file',
+				count: { lines: { max: 2 } }
+			}
+		]
+	});
+
+	/** The config, its decision model unreachable, and the Test. */
+	const files = { ...configFile(), ...testFolder(short) };
+
+	test('exits 1 with a finding line for a source breaking the count, without reaching the unreachable model', async () => {
+		const sources = { 'docs/ok.md': 'one\ntwo\n', 'docs/long.md': 'one\ntwo\nthree\n' };
+		await inTempRepo({ ...files, ...sources }, (dir) => {
+			const result = runCli(['run'], { cwd: dir, env });
+			expect(result.exitCode).toBe(1);
+			expect(findingLines(result.lines)).toEqual([
+				'docs/long.md  short-docs/two-lines  Split the doc.'
+			]);
+			expect(result.stderr).toBe('');
+		});
+	});
+
+	test('exits 0 with no finding line when every source keeps the count', async () => {
+		await inTempRepo({ ...files, 'docs/ok.md': 'one\ntwo\n' }, (dir) => {
+			const result = runCli(['run'], { cwd: dir, env });
+			expect(result.exitCode).toBe(0);
+			expect(findingLines(result.lines)).toEqual([]);
+		});
+	});
+});

@@ -2,7 +2,7 @@
 
 ## Layout
 
-- One folder per `src/` folder (`loader/`, `engines/`, `sources/`, `scope/`, `select/`, `assert/`, `gate/`, `eval/`), plus `cli/` for the commands, `agentests/` for `Agentests`, `package/` for the public exports and the Node-only rule, and `helpers/` for the shared helpers below.
+- One folder per `src/` folder (`loader/`, `engines/`, `sources/`, `scope/`, `count/`, `select/`, `assert/`, `gate/`, `eval/`), plus `cli/` for the commands, `agentests/` for `Agentests`, `package/` for the public exports and the Node-only rule, and `helpers/` for the shared helpers below.
 - `models/`: a fixture repository of real Tests for the owner's paid model runs, not a suite; see its `AGENTS.md`.
 - Test files are kebab-case `*.test.ts`; no snapshot files.
 
@@ -83,7 +83,7 @@ await expect(engines.decide('text', 'Is it fine?')).rejects.toThrow('no implemen
 
 `agentests.ts`
 
-- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {})`: the real `Agentests` built with `ENV`, so `config` must name `DECISION_KEY`; the given engines replace the real ones, `decide` not given rejects, `glob` and `grep` stay real unless given. Every assertion a source reaches past its `grep` calls `decide`, so a run with findings stubs it.
+- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {})`: the real `Agentests` built with `ENV`, so `config` must name `DECISION_KEY`; the given engines replace the real ones, `decide` not given rejects, `glob`, `grep`, and `count` stay real unless given. Every assertion without a `count` that a source reaches past its `grep` calls `decide`, so a run with findings from such assertions stubs it; an assertion with a `count` never does.
 
 ```ts
 await expect(new StubAgentests(validConfig()).run({ kind: 'all' })).rejects.toThrow(

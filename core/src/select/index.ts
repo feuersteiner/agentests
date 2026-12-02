@@ -1,3 +1,4 @@
+import { CountOrchestrator } from '../count/index.ts';
 import type { AgentTestEngines } from '../engines/types.ts';
 import type { Source } from '../sources/index.ts';
 import type { AgentTestSelect, AgentTestSelectFilters } from './types.ts';
@@ -7,7 +8,11 @@ const THRESHOLD = 0.5;
 
 /** Picks the sources a Test inspects. */
 export class SelectOrchestrator {
-	constructor(private readonly engines: AgentTestEngines) {}
+	private readonly count: CountOrchestrator;
+
+	constructor(private readonly engines: AgentTestEngines) {
+		this.count = new CountOrchestrator(engines);
+	}
 
 	/** The sources the Test's select keeps, in input order, each once however many selectors keep it; every source when the Test has no select. */
 	public readonly run = async (
@@ -25,12 +30,13 @@ export class SelectOrchestrator {
 	};
 
 	/**
-	 * Flagged, meaning selected for the Test, when the source passes glob, then grep, then decide of
-	 * at least one selector; a map of filters is one selector. Each selector stops at its first
-	 * failing filter. The free filters go first: glob and grep of every selector in list order, and a
-	 * selector without decide passing them flags the source with no model call. Only then the decide
-	 * of each selector that passed them, in list order, stopping at the first that keeps the source,
-	 * and skipping a decide already asked about this source. A flagged source is logged.
+	 * Flagged, meaning selected for the Test, when the source passes glob, then grep, then count, then
+	 * decide of at least one selector; a map of filters is one selector. Each selector stops at its
+	 * first failing filter. The free filters go first: glob, grep, and count of every selector in list
+	 * order, and a selector without decide passing them flags the source with no model call. Only
+	 * then the decide of each selector that passed them, in list order, stopping at the first that
+	 * keeps the source, and skipping a decide already asked about this source. A flagged source is
+	 * logged.
 	 */
 	private readonly isFlagged = async (
 		source: Source,
@@ -38,7 +44,11 @@ export class SelectOrchestrator {
 	): Promise<boolean> => {
 		const reached: AgentTestSelectFilters[] = [];
 		for (const selector of selectors) {
-			if (!(await this.passesGlob(source, selector)) || !(await this.passesGrep(source, selector)))
+			if (
+				!(await this.passesGlob(source, selector)) ||
+				!(await this.passesGrep(source, selector)) ||
+				!(await this.passesCount(source, selector))
+			)
 				continue;
 			if (selector.decide === undefined) return this.flag(source);
 			reached.push(selector);
@@ -75,6 +85,15 @@ export class SelectOrchestrator {
 	): Promise<boolean> => {
 		if (grep === undefined) return true;
 		return (await this.engines.grep(source.open(), grep)) > 0;
+	};
+
+	/** Passes when the selector has no count or the content keeps every bound of it. */
+	private readonly passesCount = async (
+		source: Source,
+		{ count }: AgentTestSelectFilters
+	): Promise<boolean> => {
+		if (count === undefined) return true;
+		return this.count.run(count, source.open());
 	};
 
 	/** Passes when the selector has no decide or the content scores at least the threshold. */

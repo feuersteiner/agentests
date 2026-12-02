@@ -57,7 +57,7 @@ export const LIMITS =
 export const FIELDS = [
 	'## test.yaml',
 	'',
-	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional: a map with at least one of `glob`, `grep`, `decide`, or a nonempty list of selectors, each with an `id` (kebab-case, unique among the selectors) and at least one of those three; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, an optional `grep`, and an optional `each`, `line` (the default) or `file`. `thresholds` is optional, with `warn` and `fail`, each a number from 0 to 1 that defaults to 0.25 and 0.75; `warn` must not exceed `fail`. `gate` is optional: a nonempty list of conditions, each a map of at least one of `fail` and `warn` (an assertion id of this Test, or a nonempty list of them), `count` (`fail`, `warn`, or both, each a whole number from 1 to the number of assertions), and `and` and `or` (a nonempty list of conditions). `assumes` is optional, at the top level and on any assertion: text stating what must stay true for the Test, or that assertion, to be viable, such as a policy or a use of the repository that the rule relies on and the checks cannot see. Write it only where the rule or this repository states such a fact, and leave it out rather than guess; `run` and `eval` do not read it.',
+	'`version` is `1`, `id` is the folder name in lowercase kebab-case, and `title` and `description` are required text. `select` is optional: a map with at least one of `glob`, `grep`, `count`, `decide`, or a nonempty list of selectors, each with an `id` (kebab-case, unique among the selectors) and at least one of those three; without it every source (file or directory) is inspected. `assert` is a nonempty list; each assertion has an `id` (kebab-case, unique in the Test), a `description`, the statement a source must satisfy, an `error`, an optional `grep`, an optional `count`, and an optional `each`, `line` (the default) or `file`. `count` is a map of at least one of `lines`, `words`, `chars`, and `mentions`, each a map of at least one of `min`, `max`, and `exactly`, whole numbers of 0 or more, with `exactly` alone and `min` not above `max`; `mentions` also takes one of `word`, a word or phrase or a list of them, and `pattern`, a regular expression or a list of them. An assertion with a `count` takes no `grep`, and its `count.lines` needs `each: file`. `thresholds` is optional, with `warn` and `fail`, each a number from 0 to 1 that defaults to 0.25 and 0.75; `warn` must not exceed `fail`. `gate` is optional: a nonempty list of conditions, each a map of at least one of `fail` and `warn` (an assertion id of this Test, or a nonempty list of them), `count` (`fail`, `warn`, or both, each a whole number from 1 to the number of assertions), and `and` and `or` (a nonempty list of conditions). `assumes` is optional, at the top level and on any assertion: text stating what must stay true for the Test, or that assertion, to be viable, such as a policy or a use of the repository that the rule relies on and the checks cannot see. Write it only where the rule or this repository states such a fact, and leave it out rather than guess; `run` and `eval` do not read it.',
 	'',
 	'Single-quote patterns, statements, and any text containing a colon followed by a space, which otherwise breaks the YAML. `grep` is a case-sensitive JavaScript regular expression; `^` and `$` match only the ends of what it is given: each line with `each: line`, so the pattern cannot span lines, and the whole content with `each: file` and in `select`. In a `glob`, `*` stays within one path segment and `**` crosses them.'
 ].join('\n');
@@ -93,15 +93,40 @@ export const EACH_EXAMPLE = [
 	'```'
 ].join('\n');
 
-/** How `select`, with one map or several selectors, `assert`, and `gate` judge a source, line by line or as a whole file, and what `grep` cannot do. */
+/** Two assertions that a count settles with no model call, one over the whole file and one on each line. */
+export const COUNT_EXAMPLE = [
+	'```yaml',
+	'  - id: few-todos',
+	'    description: A file holds at most three TODO markers.',
+	'    error: Resolve or ticket the TODOs; at most three per file.',
+	'    each: file',
+	'    count:',
+	'      mentions: { word: TODO, max: 3 }',
+	'  - id: line-width',
+	'    description: No line is longer than 120 characters.',
+	'    error: Wrap the line at 120 characters.',
+	'    count:',
+	'      chars: { max: 120 }',
+	'```'
+].join('\n');
+
+/** How an assertion with a `count` judges, what each unit counts, and when to write one. */
+const COUNT =
+	'An assertion with a `count` is judged by it alone, with no model call: each line, or the whole content with `each: file`, is counted, and one breaking a bound fails, whatever the thresholds; one keeping every bound clears. Its `description` states the rule for the reader and is never sent to the model. `lines` counts lines, a final line break adding none; `words` counts words, not punctuation; `chars` counts characters as a reader sees them, an emoji or an accented letter being one, line breaks left out; `mentions` counts matches, a list counted together: a `word` matches whole and in any case, a `pattern` as written. This `count` counts text; the `count` of a gate counts assertions. Write a `count` for a rule about size or wording that a number settles, such as a length limit, a word that must never appear (`max: 0`), or one that must appear (`min: 1`, with `each: file`), and `each: file` to count over the whole file:';
+
+/** How `select`, with one map or several selectors, `assert`, and `gate` judge a source, line by line or as a whole file, how a `count` judges, and what `grep` cannot do. */
 export const RUN = [
 	'## How a Test runs',
 	'',
-	'`select` keeps a source that passes every filter present: `glob` on its path, `grep` and `decide` on its whole content. A list of selectors keeps a source that passes every filter of at least one selector, and inspects it once however many keep it. Each selected source then goes through each assertion: its `grep`, when present, clears what it does not match; the decision model then scores how likely what is left satisfies the `description`, and one minus that score is the failure score. A failure score at or above `thresholds.fail` fails; at or above `thresholds.warn` and below `fail`, it warns; below `warn`, it clears. Without a `gate`, one failing assertion fails the Test, and a warning is printed but fails neither the Test nor an eval.',
+	'`select` keeps a source that passes every filter present: `glob` on its path, `grep`, `count`, and `decide` on its whole content. A list of selectors keeps a source that passes every filter of at least one selector, and inspects it once however many keep it. Each selected source then goes through each assertion. Without a `count`, its `grep`, when present, clears what it does not match; the decision model then scores how likely what is left satisfies the `description`, and one minus that score is the failure score. A failure score at or above `thresholds.fail` fails; at or above `thresholds.warn` and below `fail`, it warns; below `warn`, it clears. Without a `gate`, one failing assertion fails the Test, and a warning is printed but fails neither the Test nor an eval.',
 	'',
 	"`each` says what an assertion judges. With `each: line`, the default, each line holding a non-whitespace character is judged on its own: the `grep` runs on each line, and each line it matches, or every such line without a `grep`, is one model call that sees that line alone; blank lines are skipped, and an empty file clears. The source's outcome on the assertion is its worst line: one failing line fails it, else one warning line warns it, and it gets one finding. With `each: file`, the `grep` and the model see the whole content, one call per source at most. Keep the default, with a `grep`, for a rule any single line can break on its own, such as a promise or a forbidden call. Write `each: file` when the `description` needs more than one line: a whole function or its doc comment, the order or position of lines (the first line, a header), something the file must contain, or anything spread over several lines:",
 	'',
 	EACH_EXAMPLE,
+	'',
+	COUNT,
+	'',
+	COUNT_EXAMPLE,
 	'',
 	"Keep one map when one set of filters picks every source the rule covers; a list inside a filter, such as `glob: ['content/**/*.md', 'emails/**/*.md']`, is one map. Write a list of selectors only when the places the rule covers need different filters, such as every Markdown file under `content/` but only the emails that mention a price; each selector's `id` names the place it picks:",
 	'',
@@ -122,7 +147,7 @@ export const CRITERIA = [
 	'',
 	"Conditions that must all hold are one assertion each: any one failing is a finding with that assertion's `error`. An exception goes in `select`, in the `grep` that gates the model, or in its own narrower assertion, not in a clause added to another.",
 	'',
-	'A `description` states the condition for passing; a `decide` in `select`, the condition for being selected. `glob` and `grep` are local and free, but each assertion costs one model call per line reaching it with `each: line`, and one per source with `each: file`, so every split adds calls. A `decide` in `select` costs one model call per criterion, one for text and one per item for a list, for each source that passes the `glob` and `grep` of its selector, at most: none when a selector without `decide` keeps the source, the others asked in list order until one keeps it, and a `decide` several selectors share asked once. Narrow with `select`, and put a broad `grep` for the forbidden content ahead of the model, which clears its false alarms; without a `grep`, `each: line` calls the model once for every line that is not blank.'
+	'A `description` states the condition for passing; a `decide` in `select`, the condition for being selected. `glob`, `grep`, and `count` are local and free, but each assertion without a `count` costs one model call per line reaching it with `each: line`, and one per source with `each: file`, so every split adds calls. A `decide` in `select` costs one model call per criterion, one for text and one per item for a list, for each source that passes the `glob`, `grep`, and `count` of its selector, at most: none when a selector without `decide` keeps the source, the others asked in list order until one keeps it, and a `decide` several selectors share asked once. Narrow with `select`, and put a broad `grep` for the forbidden content ahead of the model, which clears its false alarms; without a `grep`, `each: line` calls the model once for every line that is not blank.'
 ].join('\n');
 
 /** A valid `test.yaml` that breaks a fuzzy rule into four signals, one assertion each, with an `assumes` on the Test and on the assertion whose `grep` relies on one. */

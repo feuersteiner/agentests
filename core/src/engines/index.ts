@@ -1,4 +1,5 @@
 import type { AgentTestEngines, AgentTestEnginesConfig, AgentTestEnv } from './types.ts';
+import { createCountEngine } from './count.ts';
 import { createDecideEngine } from './decide.ts';
 import { createGlobEngine } from './glob.ts';
 import { createGrepEngine } from './grep.ts';
@@ -10,5 +11,6 @@ export const createEngines = (
 ): AgentTestEngines => ({
 	glob: createGlobEngine(),
 	grep: createGrepEngine(),
+	count: createCountEngine(),
 	decide: createDecideEngine(settings.decision, env)
 });

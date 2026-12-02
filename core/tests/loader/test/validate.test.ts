@@ -91,9 +91,9 @@ describe('validateTest', () => {
 		expect(problemsOf({ ...validTest(), select })).toEqual([]);
 	});
 
-	test('select without glob, grep, or decide is rejected', () => {
+	test('select without glob, grep, count, or decide is rejected', () => {
 		expect(problemsOf({ ...validTest(), select: {} })).toEqual([
-			'select: Requires glob, grep, or decide'
+			'select: Requires glob, grep, count, or decide'
 		]);
 	});
 
@@ -252,7 +252,7 @@ describe('validateTest', () => {
 		expect(problemsOf(value)).toEqual([
 			'id: Expected a lowercase kebab-case id',
 			'owner: Unknown field',
-			'select: Requires glob, grep, or decide',
+			'select: Requires glob, grep, count, or decide',
 			'title: Must not be blank'
 		]);
 	});
@@ -639,7 +639,7 @@ describe('validateTest several selectors', () => {
 	test('a selector with only an id is rejected at that selector', () => {
 		const select = [SELECTORS[0], { id: 'emails' }];
 		expect(problemsOf({ ...validTest(), select })).toEqual([
-			'select.1: Requires glob, grep, or decide'
+			'select.1: Requires glob, grep, count, or decide'
 		]);
 	});
 
@@ -719,7 +719,7 @@ describe('validateTest several selectors', () => {
 		];
 		expect(problemsOf({ ...validTest(), select })).toEqual([
 			'select.0.id: Expected a lowercase kebab-case id',
-			'select.1: Requires glob, grep, or decide',
+			'select.1: Requires glob, grep, count, or decide',
 			'select.2.owner: Unknown field'
 		]);
 	});
@@ -747,5 +747,188 @@ describe('validateTest several selectors', () => {
 			'select.2.grep: Invalid regular expression',
 			'select.2.id: Duplicate selector id'
 		]);
+	});
+});
+
+/** validTest with its one assertion counting `count` instead of grepping, judged on `each`. */
+const withCount = (count: unknown, each = 'file'): Record<string, unknown> =>
+	withAssertion({ grep: undefined, each, count });
+
+describe('validateTest count', () => {
+	test('a count with every unit and bound is accepted and kept as written', () => {
+		const count = {
+			lines: { min: 20, max: 200 },
+			words: { exactly: 3 },
+			chars: { max: 0 },
+			mentions: { word: ['foo', 'bar'], min: 0, max: 3 }
+		};
+		expect(validateTest(withCount(count)).assert[0]!.count).toStrictEqual(count);
+	});
+
+	test.each<[string, Record<string, unknown>]>([
+		['a word', { word: 'TODO', max: 3 }],
+		['a list of words', { word: ['foo', 'bar'], max: 0 }],
+		['a pattern', { pattern: '\\b(\\w+)\\s+\\1\\b', max: 0 }],
+		['a list of patterns', { pattern: ['TODO', 'FIXME'], exactly: 1 }]
+	])('mentions of %s are accepted', (_name, mentions) => {
+		expect(validateTest(withCount({ mentions })).assert[0]!.count).toStrictEqual({ mentions });
+	});
+
+	test('an assertion without a count loads with no count field', () => {
+		expect(validateTest(validTest()).assert[0]).not.toHaveProperty('count');
+	});
+
+	test('words, chars, and mentions are accepted on an assertion judged line by line, the default', () => {
+		const value = withAssertion({
+			grep: undefined,
+			each: undefined,
+			count: { words: { max: 5 }, chars: { max: 120 }, mentions: { word: 'you', max: 0 } }
+		});
+		expect(validateTest(value).assert[0]!.each).toBe('line');
+	});
+
+	test.each<[string, unknown, string[]]>([
+		['an empty map', {}, ['assert.0.count: Requires lines, words, chars, or mentions']],
+		[
+			'an unknown unit',
+			{ sentences: { max: 3 } },
+			[
+				'assert.0.count.sentences: Unknown field',
+				'assert.0.count: Requires lines, words, chars, or mentions'
+			]
+		],
+		['text', 'lines', ['assert.0.count: Invalid input: expected object, received string']],
+		[
+			'a unit with no bound',
+			{ lines: {} },
+			['assert.0.count.lines: Requires min, max, or exactly']
+		],
+		[
+			'an unknown bound',
+			{ lines: { most: 3 } },
+			[
+				'assert.0.count.lines.most: Unknown field',
+				'assert.0.count.lines: Requires min, max, or exactly'
+			]
+		],
+		[
+			'a negative bound',
+			{ lines: { max: -1 } },
+			['assert.0.count.lines.max: Expected a whole number of 0 or more']
+		],
+		[
+			'a fraction',
+			{ words: { min: 1.5 } },
+			['assert.0.count.words.min: Expected a whole number of 0 or more']
+		],
+		[
+			'a bound as text',
+			{ chars: { exactly: '3' } },
+			['assert.0.count.chars.exactly: Expected a whole number of 0 or more']
+		],
+		[
+			'exactly with min',
+			{ lines: { exactly: 3, min: 1 } },
+			['assert.0.count.lines.exactly: Must not be combined with min or max']
+		],
+		[
+			'exactly with max',
+			{ words: { exactly: 3, max: 5 } },
+			['assert.0.count.words.exactly: Must not be combined with min or max']
+		],
+		[
+			'min above max',
+			{ chars: { min: 5, max: 4 } },
+			['assert.0.count.chars.min: Must not exceed max (4)']
+		],
+		[
+			'mentions without word or pattern',
+			{ mentions: { max: 1 } },
+			['assert.0.count.mentions: Requires word or pattern, not both']
+		],
+		[
+			'mentions with both word and pattern',
+			{ mentions: { word: 'a', pattern: 'b', max: 1 } },
+			['assert.0.count.mentions: Requires word or pattern, not both']
+		],
+		[
+			'mentions with no bound',
+			{ mentions: { word: 'TODO' } },
+			['assert.0.count.mentions: Requires min, max, or exactly']
+		],
+		[
+			'mentions of a blank word',
+			{ mentions: { word: ' ', max: 0 } },
+			['assert.0.count.mentions.word: Must not be blank']
+		],
+		[
+			'mentions of an empty list',
+			{ mentions: { word: [], max: 0 } },
+			['assert.0.count.mentions.word: Too small: expected array to have >=1 items']
+		],
+		[
+			'mentions of an invalid pattern',
+			{ mentions: { pattern: ['ok', '(unclosed'], max: 0 } },
+			['assert.0.count.mentions.pattern.1: Invalid regular expression']
+		]
+	])('a count with %s is rejected', (_name, count, problems) => {
+		expect(problemsOf(withCount(count))).toEqual(problems);
+	});
+
+	test('a grep beside a count is rejected, naming count.mentions', () => {
+		expect(problemsOf(withAssertion({ count: { words: { max: 5 } } }))).toEqual([
+			'assert.0.grep: Not allowed with count, which judges without the model; count a pattern with count.mentions'
+		]);
+	});
+
+	test.each<[string, string | undefined]>([
+		['the default', undefined],
+		['each: line', 'line']
+	])(
+		'count.lines on an assertion judged line by line (%s) is rejected, naming each: file',
+		(_name, each) => {
+			expect(
+				problemsOf(withAssertion({ grep: undefined, each, count: { lines: { max: 1 } } }))
+			).toEqual([
+				'assert.0.count.lines: Not allowed with each: line, where every input is one line; set each: file'
+			]);
+		}
+	);
+
+	test('count.lines with each: file is accepted', () => {
+		expect(validateTest(withCount({ lines: { max: 1 } }, 'file')).assert[0]!.each).toBe('file');
+	});
+
+	test('a count in a select map or in a selector is accepted, alone or beside other filters', () => {
+		const count = { lines: { min: 300 } };
+		expect(validateTest({ ...validTest(), select: { count } }).select).toStrictEqual({ count });
+		const selectors = [
+			{ id: 'long', glob: 'docs/**', grep: 'TODO', count, decide: 'Is it a guide?' },
+			{ id: 'todos', count: { mentions: { word: 'TODO', min: 1 } } }
+		];
+		expect(validateTest({ ...validTest(), select: selectors }).select).toStrictEqual(selectors);
+	});
+
+	test('a count in select takes count.lines and a grep beside it, since select sees the whole content', () => {
+		const select = { grep: 'TODO', count: { lines: { max: 10 } } };
+		expect(validateTest({ ...validTest(), select }).select).toStrictEqual(select);
+	});
+
+	test('a count in select is checked like one on an assertion, at its path', () => {
+		expect(
+			problemsOf({ ...validTest(), select: [{ id: 'a', count: { lines: { min: 2, max: 1 } } }] })
+		).toEqual(['select.0.count.lines.min: Must not exceed max (1)']);
+		expect(
+			problemsOf({
+				...validTest(),
+				select: [{ id: 'b', count: { mentions: { pattern: '[', max: 0 } } }]
+			})
+		).toEqual(['select.0.count.mentions.pattern: Invalid regular expression']);
+		expect(
+			problemsOf({
+				...validTest(),
+				select: { count: { mentions: { pattern: ['a', '('], max: 0 } } }
+			})
+		).toEqual(['select.count.mentions.pattern.1: Invalid regular expression']);
 	});
 });

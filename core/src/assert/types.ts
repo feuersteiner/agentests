@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AgentTestParamSchema, IdSchema, TextSchema } from '../types.ts';
+import { CountSchema } from '../count/types.ts';
 import type { Source } from '../sources/index.ts';
 import type { AgentTestDefinition } from '../loader/types.ts';
 
@@ -9,12 +10,20 @@ import type { AgentTestDefinition } from '../loader/types.ts';
  */
 const EachSchema = z.enum(['line', 'file'], { error: 'Expected line or file' }).default('line');
 
-/** One assertion: `description` is the statement each source must satisfy, judged by the decide engine; an optional grep runs first and clears what it does not match; `each` says whether both judge each line, the default, or the whole file; an optional `assumes` states what must stay true for the assertion to be viable, carried as data that nothing judges. */
+/**
+ * One assertion: `description` is the statement each source must satisfy, judged by the decide
+ * engine; an optional grep runs first and clears what it does not match; an optional `count`
+ * judges instead of both, with no model: an input breaking one of its bounds fails, and one keeping
+ * them all clears (the loader rejects a `grep` beside it, and `count.lines` with `each: line`);
+ * `each` says whether they judge each line, the default, or the whole file; an optional `assumes`
+ * states what must stay true for the assertion to be viable, carried as data that nothing judges.
+ */
 const AssertionSchema = z.strictObject({
 	id: IdSchema,
 	description: TextSchema,
 	error: TextSchema,
 	grep: AgentTestParamSchema.optional(),
+	count: CountSchema.optional(),
 	each: EachSchema,
 	assumes: TextSchema.optional()
 });

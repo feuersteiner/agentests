@@ -323,10 +323,70 @@ describe('validate with several selectors', () => {
 				'.agents/tests/empty/test.yaml\n  select: Expected a nonempty list of selectors\n'
 			);
 			expect(stderr).toContain(
-				'.agents/tests/bare/test.yaml\n  select.0: Requires glob, grep, or decide\n'
+				'.agents/tests/bare/test.yaml\n  select.0: Requires glob, grep, count, or decide\n'
 			);
 			expect(stderr).toContain(
 				'.agents/tests/twice/test.yaml\n  select.1.id: Duplicate selector id\n'
+			);
+		});
+	});
+});
+
+describe('validate with count', () => {
+	test('exits 0 for a Test that counts, in select and on its assertions', async () => {
+		const counted = validTest({
+			id: 'counted',
+			select: { glob: 'docs/**', count: { lines: { min: 1 } } },
+			assert: [
+				{
+					id: 'few-todos',
+					description: 'A file holds at most three TODO markers.',
+					error: 'Resolve the TODOs.',
+					each: 'file',
+					count: { lines: { max: 200 }, mentions: { word: 'TODO', max: 3 } }
+				}
+			]
+		});
+		await inTempDir({ ...configFile(), ...testFolder(counted) }, (dir) => {
+			const { exitCode, lines } = runCli(['validate'], { cwd: dir });
+			expect(lines).toEqual(['Config and 1 test(s) valid.']);
+			expect(exitCode).toBe(0);
+		});
+	});
+
+	test('exits 2 naming bounds that conflict, a grep beside a count, and count.lines judged line by line', async () => {
+		const assertion = { id: 'sized', description: 'Sized.', error: 'Resize it.' };
+		const tests = {
+			...testFolder(
+				validTest({
+					id: 'bounds',
+					assert: [{ ...assertion, each: 'file', count: { words: { min: 5, max: 4 } } }]
+				})
+			),
+			...testFolder(
+				validTest({
+					id: 'gated',
+					assert: [{ ...assertion, each: 'file', grep: 'TODO', count: { words: { max: 4 } } }]
+				})
+			),
+			...testFolder(
+				validTest({
+					id: 'lined',
+					assert: [{ ...assertion, each: 'line', count: { lines: { max: 1 } } }]
+				})
+			)
+		};
+		await inTempDir({ ...configFile(), ...tests }, (dir) => {
+			const { exitCode, stderr } = runCli(['validate'], { cwd: dir });
+			expect(exitCode).toBe(2);
+			expect(stderr).toContain(
+				'.agents/tests/bounds/test.yaml\n  assert.0.count.words.min: Must not exceed max (4)\n'
+			);
+			expect(stderr).toContain(
+				'.agents/tests/gated/test.yaml\n  assert.0.grep: Not allowed with count, which judges without the model; count a pattern with count.mentions\n'
+			);
+			expect(stderr).toContain(
+				'.agents/tests/lined/test.yaml\n  assert.0.count.lines: Not allowed with each: line, where every input is one line; set each: file\n'
 			);
 		});
 	});

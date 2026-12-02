@@ -1,3 +1,4 @@
+import { CountOrchestrator } from '../count/index.ts';
 import type { AgentTestEngines } from '../engines/types.ts';
 import { toLines } from '../sources/index.ts';
 import type { Source } from '../sources/index.ts';
@@ -43,7 +44,11 @@ const toInputs = (source: Source, { each }: AgentTestAssertion): string[] =>
 
 /** Judges the sources a Test inspects. */
 export class AssertOrchestrator {
-	constructor(private readonly engines: AgentTestEngines) {}
+	private readonly count: CountOrchestrator;
+
+	constructor(private readonly engines: AgentTestEngines) {
+		this.count = new CountOrchestrator(engines);
+	}
 
 	/** One finding for every source and assertion of the Test's assert that fails or warns under the Test's thresholds, ordered by source, then assertion. */
 	public readonly run = async (
@@ -95,12 +100,19 @@ export class AssertOrchestrator {
 		return outcome;
 	};
 
-	/** One input's outcome: grep first, then the decide score on the description, through its failure score; an input grep clears never reaches the model. */
+	/**
+	 * One input's outcome: with a `count`, the count alone, which fails an input breaking a bound and
+	 * clears one keeping them all, whatever the thresholds, with no model call; else grep first, then
+	 * the decide score on the description, through its failure score; an input grep clears never
+	 * reaches the model.
+	 */
 	private readonly judgeInput = async (
 		input: string,
 		assertion: AgentTestAssertion,
 		thresholds: AgentTestThresholds
 	): Promise<AgentTestFindingOutcome | undefined> => {
+		if (assertion.count !== undefined)
+			return (await this.count.run(assertion.count, input)) ? undefined : 'fail';
 		if (!(await this.failsGrep(input, assertion))) return undefined;
 		return toOutcome(await this.decideScore(input, assertion), thresholds);
 	};

@@ -1,4 +1,4 @@
-export type { AgentTestParam } from './src/types.ts';
+export type { AgentTestBounds, AgentTestParam } from './src/types.ts';
 export type {
 	AgentTestConfig,
 	AgentTestDefinition,
@@ -14,6 +14,7 @@ export type {
 	AgentTestEnv
 } from './src/engines/types.ts';
 export type { AgentTestScope } from './src/scope/types.ts';
+export type { AgentTestCount, AgentTestMentions } from './src/count/types.ts';
 export type {
 	AgentTestSelect,
 	AgentTestSelectFilters,
