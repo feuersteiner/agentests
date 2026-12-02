@@ -132,3 +132,56 @@ console.log(toQuote('a'.repeat(140000000)));`;
 		expect(JSON.parse(runNode(script))).toBe(`${'a'.repeat(119)}${ELLIPSIS}`);
 	});
 });
+
+describe('toQuote code point bound', () => {
+	const ZWJ = char(0x200d);
+
+	/** The code points of a text. */
+	const pointsOf = (text: string): number => Array.from(text).length;
+
+	test.each<[string, string, string]>([
+		[
+			'one letter and a million marks, one char',
+			`a${ACUTE.repeat(1_000_000)}`,
+			`a${ACUTE.repeat(478)}`
+		],
+		[
+			'a joiner chain of 2,001 code points, one char',
+			`a${`${ZWJ}b`.repeat(1000)}`,
+			`a${`${ZWJ}b`.repeat(239)}`
+		],
+		[
+			'120 letters of six code points each',
+			`e${ACUTE.repeat(5)}`.repeat(120),
+			`${`e${ACUTE.repeat(5)}`.repeat(79)}e${ACUTE.repeat(4)}`
+		],
+		['481 code points in one char', `a${ACUTE.repeat(480)}`, `a${ACUTE.repeat(478)}`]
+	])(
+		'%s: more than 480 code points is cut where code point 480 starts, whatever its chars',
+		(_name, line, kept) => {
+			const shown: string = JSON.parse(toQuote(line));
+			expect(shown).toBe(`${kept}${ELLIPSIS}`);
+			expect(pointsOf(shown)).toBe(480);
+		}
+	);
+
+	test('exactly 480 code points in at most 120 chars stay whole', () => {
+		const line = `a${ACUTE.repeat(479)}`;
+		expect(JSON.parse(toQuote(line))).toBe(line);
+	});
+
+	test('when char 120 starts before code point 480, the cut is at char 120', () => {
+		const line = `${'a'.repeat(119)}b${ACUTE.repeat(1000)}c`;
+		expect(JSON.parse(toQuote(line))).toBe(`${'a'.repeat(119)}${ELLIPSIS}`);
+	});
+
+	test('a printed quote stays short whatever the line: at most 480 code points, each escaped in at most six characters, and its quotes', () => {
+		for (const line of [
+			`a${ACUTE.repeat(1_000_000)}`,
+			`a${`${ZWJ}b`.repeat(100_000)}`,
+			char(0x1b).repeat(10_000),
+			`${FLAG}${char(0x1f3fb).repeat(100_000)}`
+		])
+			expect(toQuote(line).length).toBeLessThanOrEqual(480 * 6 + 2);
+	});
+});

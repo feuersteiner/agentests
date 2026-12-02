@@ -163,8 +163,9 @@ Run each command as `npx agentests <command>`; an `[id]` names one Test, without
 A finding prints as `<path>  <test>/<assertion>  <error>`, and a warning as
 `<path>  <test>/<assertion>  Warning: <error>`. An assertion judged line by line, the default,
 prints once for each line that fails or warns, as `<path>:<line>  <test>/<assertion>  <error>`
-followed by the line quoted: trimmed, cut to 120 chars, counted as `count` counts them, with `…` as
-the last, and written as a JSON string with control characters escaped, so a finding always stays on
+followed by the line quoted: trimmed, cut to 120 chars, counted as `count` counts them, and to 480
+code points, so marks that add no char cannot make it long, with `…` as the last, and written as a
+JSON string with control characters escaped, so a finding always stays on
 one line. As with a count, a code point assigned in a Unicode version newer than the runtime knows
 can count differently, so the cut can fall elsewhere. A `count` adds
 what it counted and the bound it broke after the error, such as `412 lines, max 200`. `eval`
