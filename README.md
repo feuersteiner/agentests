@@ -341,6 +341,17 @@ is its own model call, so a `decide` written as a list of three questions costs 
 at most one model call per criterion of each distinct `decide` among the selectors whose `glob`,
 `grep` and `count` it passes.
 
+A file turns one Test off for itself, ESLint style, when it holds `ignore-agentests-` followed by
+that Test's id, as in `// ignore-agentests-brand-voice` or `<!-- ignore-agentests-brand-voice -->`.
+agentests reads no language, so the text counts wherever it stands, in a comment or not, but only
+whole and in lowercase: `ignore-agentests-brand` does not turn off a Test `brand-voice`, and
+`ignore-agentests-brand-voice` does not turn off a Test `brand`. It covers the whole file, never a
+line, and that one Test, which then neither selects the file nor asks the model about it; every
+other Test judges the file as before. A directory is never turned off. Where the Test's `select`
+would keep the file or ask a `decide` about it, `run` and `eval` print
+`<path> has been ignored by ignore-agentests-<id>`, and an eval whose only file is turned off gets
+`skip`.
+
 `agentests.config.yaml` names the `decision` model, which judges the `description` of each
 assertion without a `count` and a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
 never the key itself. It also sets the `ignore` globs. A model score of 0.5 or more selects a source
