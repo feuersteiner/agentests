@@ -117,3 +117,12 @@ await inDecisionServer(0, (url) =>
 const result = runCli(['list'], { cwd: dir });
 expect(result.lines).toEqual(['no-todo  No TODO']);
 ```
+
+- `runNode = (script: string, env?: Record<string, string>): string`: runs an ES module `script` on Node in the OS temp directory, the child seeing only `PATH`, `HOME`, and `env`; `{{dist}}` in the script stands for the URL of the built `dist/` folder, so it can import the built package, as when a test pins a result on Node that the suite also checks under Bun. Returns the trimmed stdout; throws when Node exits non-zero or `dist/` is missing.
+
+```ts
+const out = runNode(
+	"import { createCountEngine } from '{{dist}}src/engines/count.js'; console.log(await createCountEngine()('a b', 'words'));"
+);
+expect(out).toBe('2');
+```

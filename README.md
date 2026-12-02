@@ -257,20 +257,21 @@ assert:
 ```
 
 An assertion can `count` instead of asking the model, for rules about size and wording: `lines`,
-`words`, `chars` and `mentions`, each with `min`, `max` or `exactly`, whole numbers of 0 or more.
-Every unit given must keep its bounds. A line, or the whole file with `each: file`, that breaks one
-fails the assertion, whatever the thresholds, with no model call; the `description` is for the
-reader. `mentions` counts the matches of a `word` or of a `pattern`, each one text or a list. An
-assertion with a `count` takes no `grep`, and `count.lines` needs `each: file`. It counts by these
-rules, which read no locale and no runtime segmentation:
+`words`, `chars` and `mentions`, each with `min`, `max` or `exactly`, each bound a whole number
+from 0 to 9007199254740991. Every unit given must keep its bounds. A line, or the whole file with
+`each: file`, that breaks one fails the assertion, whatever the thresholds, with no model call; the
+`description` is for the reader. `mentions` counts the matches of a `word` or of a `pattern`, each
+one text or a list. An assertion with a `count` takes no `grep`, and `count.lines` needs
+`each: file`. It counts by these rules, which read no locale and no runtime segmentation:
 
 - A line ends at `\n`, `\r\n` or a lone `\r`, and a final line ending adds no line.
 - A word is a run of letters, marks, digits and connectors such as `_`, of any script, joined across
   one apostrophe (`'` or `’`) between them or one `.` or `,` between digits; any other character
   ends it, a colon or a hyphen included, and a run in a script written without spaces is one word.
-- A char is a code point, except that line endings, marks (accents and variation selectors), emoji
-  skin-tone modifiers, tag characters and the byte order mark add none, a zero-width joiner joins
-  the code point after it to the char before it, and two regional indicators (a flag) are one char.
+- A char is a code point, except that line endings, marks such as accents and variation selectors,
+  emoji skin-tone modifiers, tag characters and the byte order mark add none, a zero-width joiner
+  joins the code point after it to the char before it, and two regional indicators (a flag) are one
+  char.
 - A `word` matches whole, with no letter, mark, digit or connector of any script right before or
   after it, in any case under Unicode simple case folding (`É` matches `é`, `Σ` matches `σ` and `ς`,
   `ß` does not match `ss`), its spaces and other characters as written.
@@ -282,8 +283,10 @@ Letters, marks, digits, connectors and case pairs come from the runtime's Unicod
 point assigned in a Unicode version newer than the runtime knows can count differently, and a char
 is not always what a reader sees as one, as in decomposed Hangul or an Indic conjunct.
 
-This covers Vale's `existence` (`max: 0`), `occurrence` (`min` and `max`) and `repetition` (a
-backreference pattern such as `'\b(\w+)\s+\1\b'` with `max: 0`):
+This covers Vale's `existence` (`max: 0`), `occurrence` (`min` and `max`), `repetition` (a
+backreference pattern such as `'\b(\w+)\s+\1\b'` with `max: 0`) and `conditional` (a `select`
+that keeps the files holding the first thing, then `mentions` of the second with `min: 1` and
+`each: file`):
 
 ```yaml
 assert:
@@ -307,11 +310,11 @@ assert:
 ```
 
 A `select` picks the files a Test inspects: a file passes `glob` on its path, then `grep`, `count`
-and `decide` on its content, and a list inside `glob`, `grep` or `decide` means any of its items. When the places a
-rule covers need different filters, `select` can be a list of selectors instead, each with its own
-`id` and filters. A file is inspected when at least one selector selects it, and once however many
-do. Each `id` is lowercase kebab-case and unique among the Test's selectors; nothing reads it yet.
-The single map, as in the example above, keeps working:
+and `decide` on its content, and a list inside `glob`, `grep` or `decide` means any of its items.
+When the places a rule covers need different filters, `select` can be a list of selectors instead,
+each with its own `id` and filters. A file is inspected when at least one selector selects it, and
+once however many do. Each `id` is lowercase kebab-case and unique among the Test's selectors;
+nothing reads it yet. The single map, as in the example above, keeps working:
 
 ```yaml
 select:
@@ -322,14 +325,14 @@ select:
 ```
 
 `glob`, `grep` and `count` of every selector run first, so a selector without `decide` that keeps a
-file spares every `decide`. The `decide` of the other selectors then runs in list order until one keeps
-the file, and a `decide` several selectors share is asked once. Each criterion of a `decide` is its
-own model call, so a `decide` written as a list of three questions costs three. A file costs at most
-one model call per criterion of each distinct `decide` among the selectors whose `glob`, `grep` and
-`count` it passes.
+file spares every `decide`. The `decide` of the other selectors then runs in list order until one
+keeps the file, and a `decide` several selectors share is asked once. Each criterion of a `decide`
+is its own model call, so a `decide` written as a list of three questions costs three. A file costs
+at most one model call per criterion of each distinct `decide` among the selectors whose `glob`,
+`grep` and `count` it passes.
 
-`agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
-a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
+`agentests.config.yaml` names the `decision` model, which judges the `description` of each
+assertion without a `count` and a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
 never the key itself. It also sets the `ignore` globs. A model score of 0.5 or more selects a source
 for a `select` `decide`. Providers: OpenAI (`OPENAI_API_KEY`) or Jev by typesafe.ai
 (`TYPESAFE_AI_API_KEY`). The CLI loads `.env` without overriding variables already set; `run` and

@@ -814,17 +814,17 @@ describe('validateTest count', () => {
 		[
 			'a negative bound',
 			{ lines: { max: -1 } },
-			['assert.0.count.lines.max: Expected a whole number of 0 or more']
+			['assert.0.count.lines.max: Expected a whole number from 0 to 9007199254740991']
 		],
 		[
 			'a fraction',
 			{ words: { min: 1.5 } },
-			['assert.0.count.words.min: Expected a whole number of 0 or more']
+			['assert.0.count.words.min: Expected a whole number from 0 to 9007199254740991']
 		],
 		[
 			'a bound as text',
 			{ chars: { exactly: '3' } },
-			['assert.0.count.chars.exactly: Expected a whole number of 0 or more']
+			['assert.0.count.chars.exactly: Expected a whole number from 0 to 9007199254740991']
 		],
 		[
 			'exactly with min',
@@ -873,6 +873,21 @@ describe('validateTest count', () => {
 		]
 	])('a count with %s is rejected', (_name, count, problems) => {
 		expect(problemsOf(withCount(count))).toEqual(problems);
+	});
+
+	test.each<[string, number]>([
+		['above the largest safe integer', Number.MAX_SAFE_INTEGER + 2],
+		['far above it', 1e300],
+		['infinite', Infinity]
+	])('a bound %s is rejected, naming the range a bound takes', (_name, max) => {
+		expect(problemsOf(withCount({ lines: { max } }))).toEqual([
+			'assert.0.count.lines.max: Expected a whole number from 0 to 9007199254740991'
+		]);
+	});
+
+	test('a bound at the largest safe integer is accepted', () => {
+		const count = { words: { max: Number.MAX_SAFE_INTEGER } };
+		expect(validateTest(withCount(count)).assert[0]!.count).toStrictEqual(count);
 	});
 
 	test('a grep beside a count is rejected, naming count.mentions', () => {

@@ -16,9 +16,9 @@ export const AgentTestParamSchema = z.union([TextSchema, z.array(TextSchema).min
 });
 export type AgentTestParam = z.infer<typeof AgentTestParamSchema>;
 
-const BOUND = 'Expected a whole number of 0 or more';
+const BOUND = `Expected a whole number from 0 to ${Number.MAX_SAFE_INTEGER}`;
 
-/** One bound on a count: a whole number of 0 or more. */
+/** One bound on a count: a whole number from 0 to the largest safe integer, 9007199254740991. */
 const BoundSchema = z.int({ error: BOUND }).min(0, { error: BOUND });
 
 /** The bound keys of a count: at least `min`, at most `max`, or `exactly`. */

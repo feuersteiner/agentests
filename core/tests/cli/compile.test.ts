@@ -339,6 +339,20 @@ describe('compile prompts', () => {
 		expect(prompt).toContain(COUNT_EXAMPLE);
 	});
 
+	test('toCompilePrompt names all four select filters for a selector of a list too, and the loader takes a selector with only a count', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain(
+			'a map with at least one of `glob`, `grep`, `count`, `decide`, or a nonempty list of selectors, each with an `id` (kebab-case, unique among the selectors) and at least one of those four;'
+		);
+		expect(prompt).not.toContain('those three');
+		const yaml = EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		const replaced = yaml.replace(
+			"select:\n  glob: 'src/routes/**/*.ts'\n",
+			'select:\n  - id: long\n    count:\n      lines: { min: 300 }\n'
+		);
+		expect(parseTest(replaced).select).toEqual([{ id: 'long', count: { lines: { min: 300 } } }]);
+	});
+
 	test('the count example in the compile prompt holds valid assertions of the example test.yaml, judged by file and by line', () => {
 		const yaml = EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
 		const assertions = COUNT_EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
