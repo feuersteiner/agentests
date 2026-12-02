@@ -13,22 +13,29 @@ const NAMES: Record<keyof AgentTestCount, [string, string]> = {
 	mentions: ['mention', 'mentions']
 };
 
+/** True when `count` keeps the bounds: equal to `exactly`, else neither below `min` nor above `max`. */
+const keeps = (count: number, { min, max, exactly }: AgentTestBounds): boolean =>
+	exactly !== undefined
+		? count === exactly
+		: (min === undefined || count >= min) && (max === undefined || count <= max);
+
 /**
  * The bound `count` breaks, as the count, the unit, and that bound, such as `412 lines, max 200`,
- * or undefined when it keeps them: equal to `exactly`, else neither below `min` nor above `max`.
+ * or undefined when it keeps them, as `keeps` decides, so a count that compares with nothing, such
+ * as `NaN` from a caller's engine, breaks the first bound given, as it fails `keeps`.
  */
 const toBreach = (
 	count: number,
 	unit: keyof AgentTestCount,
-	{ min, max, exactly }: AgentTestBounds
+	bounds: AgentTestBounds
 ): string | undefined => {
+	if (keeps(count, bounds)) return undefined;
+	const { min, max, exactly } = bounds;
 	const [one, many] = NAMES[unit];
 	const counted = `${count} ${count === 1 ? one : many}`;
-	if (exactly !== undefined)
-		return count === exactly ? undefined : `${counted}, exactly ${exactly}`;
-	if (min !== undefined && count < min) return `${counted}, min ${min}`;
-	if (max !== undefined && count > max) return `${counted}, max ${max}`;
-	return undefined;
+	if (exactly !== undefined) return `${counted}, exactly ${exactly}`;
+	if (min !== undefined && !(count >= min)) return `${counted}, min ${min}`;
+	return `${counted}, max ${max}`;
 };
 
 /** Checks what an input holds against the bounds of a `count`. */

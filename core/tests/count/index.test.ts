@@ -264,4 +264,23 @@ describe('CountOrchestrator.breaks', () => {
 			expect(kept.calls).toEqual(broken.calls);
 		}
 	});
+
+	test.each<[string, AgentTestCount, string]>([
+		['min', { lines: { min: 1 } }, 'NaN lines, min 1'],
+		['min: 0', { words: { min: 0 } }, 'NaN words, min 0'],
+		['max', { chars: { max: 2 } }, 'NaN chars, max 2'],
+		['min and max', { lines: { min: 1, max: 3 } }, 'NaN lines, min 1'],
+		['exactly', { words: { exactly: 0 } }, 'NaN words, exactly 0'],
+		['mentions min', { mentions: { word: 'TODO', min: 1 } }, 'NaN mentions, min 1'],
+		['mentions max', { mentions: { pattern: 'x', max: 0 } }, 'NaN mentions, max 0']
+	])(
+		'a caller engine counting NaN breaks %s, as it never keeps a bound: run returns false',
+		async (_name, count, breach) => {
+			const nan = () => Number.NaN;
+			const { engines } = stubEngines({ count: nan, grep: nan, word: nan });
+			const orchestrator = new CountOrchestrator(engines);
+			expect(await orchestrator.run(count, 'text')).toBe(false);
+			expect(await orchestrator.breaks(count, 'text')).toEqual([breach]);
+		}
+	);
 });
