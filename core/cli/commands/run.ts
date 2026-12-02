@@ -66,13 +66,15 @@ export const runCommand: Command = command({
 		{ name: 'changed', type: 'boolean', description: 'Select uncommitted files.' },
 		{ name: 'staged', type: 'boolean', description: 'Select staged files.' },
 		{ name: 'base', type: 'string', description: 'Select changes against a base ref.' },
-		{ name: 'report', type: 'boolean', description: 'Print the model calls and tokens used.' }
+		{ name: 'report', type: 'boolean', description: 'Print the model calls and tokens used.' },
+		{ name: 'verbose', type: 'boolean', description: 'Also print progress lines as it works.' }
 	],
 	handler: async ({ params, flags }): Promise<void> => {
 		try {
 			const scope = toScope(flags);
 			const report = flags.report === true ? createReport() : undefined;
-			const agentests = new Agentests(loadConfig(), process.env, report?.add);
+			const log = flags.verbose === true ? (line: string) => console.log(line) : undefined;
+			const agentests = new Agentests(loadConfig(), process.env, report?.add, log);
 			const results = await agentests.run(scope, params.id);
 			for (const line of toLines(results)) console.log(line);
 			if (report) console.log(report.toLine());

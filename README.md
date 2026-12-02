@@ -102,7 +102,13 @@ Both say "guarantee". Only one promises a result. `hype-headline` and `plain-hea
 same way, `blames-reader` must fail, and `changelog-is-not-copy` must be skipped: a changelog is
 not customer copy. The agent runs `validate` and `eval` until every eval matches, then reports what
 `test.yaml` cannot express. Review the Test like code, then run `npx agentests eval brand-voice`
-yourself. Among its progress lines, it prints one result per eval and a total:
+yourself. It prints each eval that does not match, none here, and a total:
+
+```text
+6 of 6 eval(s) match.
+```
+
+With `--verbose`, it first prints its progress, and among those lines one result per eval:
 
 ```text
 Eval blames-reader
@@ -171,6 +177,13 @@ and the input and output tokens the provider reported for them, `not reported` w
 back without that count. It changes neither the exit code nor anything printed before it, and is
 left out when the command stops with an error. It shows no spend: the config holds no prices and
 the providers do not return a cost.
+
+By default, `run` and `eval` print only their results, below, in the same order from run to run,
+so an agent or a hook reads the outcome alone; errors go to stderr. With `--verbose`, they first
+print their progress, on stdout, as it happens: how many sources are in scope, each source selected
+and each file ignored, by path, each failure and warning as its source finishes, how many sources
+failed, the gate's count, and, for `eval`, a `✓` or `✗` line per eval. The flag changes neither
+the results, the exit code nor the model calls.
 
 A finding prints as `<path>  <test>/<assertion>  <error>`, and a warning as
 `<path>  <test>/<assertion>  Warning: <error>`. An assertion judged line by line, the default,
@@ -373,9 +386,10 @@ line, and that one Test, which then neither selects the file nor asks the model 
 other Test judges the file as before. A directory is never turned off, so a folder holding the file
 is still inspected wherever the Test's `select` keeps folders, as with no `select` or a `glob` such
 as `src/**`. Where the Test's `select` would keep the file or ask a `decide` about it, `run` and
-`eval` print `<path> has been ignored by ignore-agentests-<id>`. An eval gets `skip` only when
-nothing at all is selected: an eval whose only file is turned off gets `skip` when the file sits at
-the eval's root or the `select` keeps none of its folders, and is judged on those folders otherwise.
+`eval` print `<path> has been ignored by ignore-agentests-<id>` with `--verbose`. An eval gets
+`skip` only when nothing at all is selected: an eval whose only file is turned off gets `skip` when
+the file sits at the eval's root or the `select` keeps none of its folders, and is judged on those
+folders otherwise.
 
 `agentests.config.yaml` names the `decision` model, which judges the `description` of each
 assertion without a `count` and a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
@@ -394,7 +408,8 @@ const results = await new Agentests(loadConfig(), process.env).run({ kind: 'stag
 
 A third argument, `(usage) => void`, receives each model call's `inputTokens` and `outputTokens`
 once the call answers, each `undefined` when the provider does not report it; it is how `--report`
-counts.
+counts. A fourth, `(line) => void`, receives each progress line as it happens; it is how
+`--verbose` prints them. Without it, the library prints nothing.
 
 Each result is a Test, whether it failed, and its findings, each with its `outcome`, `fail` or
 `warn`, as the gate settles it, its `lines`, each with its `line` number, its `quote` as the file

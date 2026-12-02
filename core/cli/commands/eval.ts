@@ -37,12 +37,14 @@ export const evalCommand: Command = command({
 	description: 'Run labeled test examples.',
 	params: [{ name: 'id', optional: true, description: 'Exact test ID; omit for all.' }],
 	flags: [
-		{ name: 'report', type: 'boolean', description: 'Print the model calls and tokens used.' }
+		{ name: 'report', type: 'boolean', description: 'Print the model calls and tokens used.' },
+		{ name: 'verbose', type: 'boolean', description: 'Also print progress lines as it works.' }
 	],
 	handler: async ({ params, flags }): Promise<void> => {
 		try {
 			const report = flags.report === true ? createReport() : undefined;
-			const agentests = new Agentests(loadConfig(), process.env, report?.add);
+			const log = flags.verbose === true ? (line: string) => console.log(line) : undefined;
+			const agentests = new Agentests(loadConfig(), process.env, report?.add, log);
 			const results = await agentests.eval(params.id);
 			for (const line of toLines(results)) console.log(line);
 			console.log(toCount(results));

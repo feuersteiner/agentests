@@ -599,13 +599,23 @@ describe('agentests run with an ignore marker', () => {
 	/** The progress line a source holding the marker of `no-todo` prints. */
 	const IGNORED = 'src/marked.ts has been ignored by ignore-agentests-no-todo';
 
-	test('exits 0 with the ignored line and no finding line when the only failing source holds the marker, without reaching the unreachable model', async () => {
+	test('exits 0 with the ignored line under --verbose and no finding line when the only failing source holds the marker, without reaching the unreachable model', async () => {
+		const files = { ...configFile(), ...testFolder(noTodo), 'src/marked.ts': MARKED };
+		await inTempRepo(files, (dir) => {
+			const result = runCli(['run', '--verbose'], { cwd: dir, env });
+			expect(result.exitCode).toBe(0);
+			expect(result.lines).toContain(IGNORED);
+			expect(findingLines(result.lines)).toEqual([]);
+			expect(result.stderr).toBe('');
+		});
+	});
+
+	test('without --verbose, prints nothing at all for the ignored source, with the same exit code', async () => {
 		const files = { ...configFile(), ...testFolder(noTodo), 'src/marked.ts': MARKED };
 		await inTempRepo(files, (dir) => {
 			const result = runCli(['run'], { cwd: dir, env });
 			expect(result.exitCode).toBe(0);
-			expect(result.lines).toContain(IGNORED);
-			expect(findingLines(result.lines)).toEqual([]);
+			expect(result.stdout).toBe('');
 			expect(result.stderr).toBe('');
 		});
 	});
@@ -614,13 +624,16 @@ describe('agentests run with an ignore marker', () => {
 		await withFailingModel(async (setup) => {
 			const files = { ...setup, 'src/marked.ts': MARKED, 'src/a.ts': '// TODO: a\n' };
 			await inTempRepo(files, (dir) => {
-				const result = runCli(['run'], { cwd: dir, env });
+				const result = runCli(['run', '--verbose'], { cwd: dir, env });
 				expect(result.exitCode).toBe(1);
 				expect(result.lines.filter((line) => line.includes('has been ignored'))).toEqual([IGNORED]);
 				expect(findingLines(result.lines)).toEqual([
 					fixmeLine('src/marked.ts'),
 					todoLine('src/a.ts')
 				]);
+				const plain = runCli(['run'], { cwd: dir, env });
+				expect(plain.exitCode).toBe(1);
+				expect(plain.lines).toEqual([fixmeLine('src/marked.ts'), todoLine('src/a.ts')]);
 			});
 		});
 	});
@@ -873,6 +886,137 @@ describe('agentests run with a test.yaml for a newer agentests', () => {
 				expect(result.stderr).toBe('');
 				expect(result.exitCode).toBe(1);
 			});
+		});
+	});
+});
+
+describe('agentests run --verbose', () => {
+	/** Each answer's usage, which makes the decisions stub answer concurrent requests out of request order. */
+	const usage = { input_tokens: 120, output_tokens: 2 };
+
+	/** `no-todo` judging line by line, so one source makes several model calls. */
+	const byLine = validTest({
+		assert: [
+			{
+				id: 'todo-free',
+				description: 'No TODO.',
+				error: 'Remove the TODO.',
+				grep: 'TODO',
+				each: 'line'
+			}
+		]
+	});
+
+	/** Both Tests over four sources: two fail `no-todo`, one of them `no-fixme` too, and one holds the marker of `no-todo`. */
+	const toFiles = (url: string): Record<string, string> => ({
+		...configFile({ decision: { ...validConfig().decision, url } }),
+		...testFolder(byLine),
+		...testFolder(noFixme),
+		'src/a.ts': '// TODO: a\nconst a = 1;\n// TODO: b\n',
+		'src/b.ts': '// TODO\n// FIXME\n',
+		'src/c.ts': '// ignore-agentests-no-todo\n// TODO\n',
+		'src/d.ts': 'export const d = 4;\n'
+	});
+
+	/** What the run prints by default: its finding lines, by Test, source, then line. */
+	const FINDINGS = [
+		'src/b.ts  no-fixme/fixme-free  Remove the FIXME.',
+		'src/a.ts:1  no-todo/todo-free  Remove the TODO.  "// TODO: a"',
+		'src/a.ts:3  no-todo/todo-free  Remove the TODO.  "// TODO: b"',
+		'src/b.ts:1  no-todo/todo-free  Remove the TODO.  "// TODO"'
+	];
+
+	/** The progress lines the run printed before `--verbose`, before its finding lines; the two failures of `no-todo` print as their sources finish. */
+	const PROGRESS = [
+		'Scoping all sources',
+		'6 source(s) in scope',
+		'Test no-fixme',
+		'Selecting among 6 source(s)',
+		'src/a.ts has been selected',
+		'src/b.ts has been selected',
+		'src/c.ts has been selected',
+		'src/d.ts has been selected',
+		'4 of 6 source(s) selected',
+		'Asserting 4 source(s) against 1 assertion(s)',
+		'src/b.ts has failed fixme-free',
+		'1 of 4 source(s) failed, 0 more only warned',
+		'Test no-todo',
+		'Selecting among 6 source(s)',
+		'src/a.ts has been selected',
+		'src/b.ts has been selected',
+		'src/c.ts has been ignored by ignore-agentests-no-todo',
+		'src/d.ts has been selected',
+		'3 of 6 source(s) selected',
+		'Asserting 3 source(s) against 1 assertion(s)',
+		'src/a.ts has failed todo-free',
+		'src/b.ts has failed todo-free',
+		'2 of 3 source(s) failed, 0 more only warned'
+	];
+
+	/** One run of `args` with a decisions stub failing everything, answering in request order, or out of it given `answers`. */
+	const runWith = (args: string[], answers?: typeof usage): Promise<ReturnType<typeof runCli>> =>
+		inDecisionServer(
+			0,
+			(url) => inTempRepo(toFiles(url), (dir) => runCli(args, { cwd: dir, env })),
+			answers
+		);
+
+	/** Each run's name and how the model answers it: in request order, or out of it; each one twice. */
+	const ORDERS: [string, typeof usage | undefined][] = [
+		['in request order', undefined],
+		['out of request order', usage],
+		['in request order, a second time', undefined],
+		['out of request order, a second time', usage]
+	];
+
+	test.each(ORDERS)(
+		'without it, prints exactly the finding lines, the same bytes on every run: %s',
+		async (_, answers) => {
+			const result = await runWith(['run'], answers);
+			expect(result.stdout).toBe(`${FINDINGS.join('\n')}\n`);
+			expect(result.stderr).toBe('');
+			expect(result.exitCode).toBe(1);
+		}
+	);
+
+	test.each(ORDERS.slice(0, 2))(
+		'with it, prints the progress lines the run printed before the flag, then the same finding lines, with the same exit code: %s',
+		async (_, answers) => {
+			const result = await runWith(['run', '--verbose'], answers);
+			expect(result.lines.slice(-FINDINGS.length)).toEqual(FINDINGS);
+			expect(result.lines.slice(0, 10)).toEqual(PROGRESS.slice(0, 10));
+			expect(result.lines.slice(0, -FINDINGS.length).sort()).toEqual([...PROGRESS].sort());
+			expect(result.stderr).toBe('');
+			expect(result.exitCode).toBe(1);
+		}
+	);
+
+	test('with --report, the Report line still comes last', async () => {
+		const result = await runWith(['run', '--verbose', '--report'], usage);
+		expect(result.lines.slice(-FINDINGS.length - 1)).toEqual([
+			...FINDINGS,
+			'Report: 4 model call(s), 480 input token(s), 8 output token(s).'
+		]);
+		expect(result.lines).toHaveLength(PROGRESS.length + FINDINGS.length + 1);
+	});
+
+	test('an error prints the same on stderr and nothing on stdout, with or without it', async () => {
+		await inTempRepo(setup, (dir) => {
+			const plain = runCli(['run', 'missing'], { cwd: dir, env });
+			const verbose = runCli(['run', 'missing', '--verbose'], { cwd: dir, env });
+			expect(verbose.stderr).toBe(plain.stderr);
+			expect(verbose.stderr).toStartWith('Error: ');
+			expect(verbose.stdout).toBe('');
+			expect(plain.stdout).toBe('');
+			expect(verbose.exitCode).toBe(2);
+		});
+	});
+
+	test('run --help names --verbose', async () => {
+		await inTempDir({}, (dir) => {
+			const result = runCli(['run', '--help'], { cwd: dir });
+			expect(result.exitCode).toBe(0);
+			expect(result.stdout).toContain('--verbose  Also print progress lines as it works.');
 		});
 	});
 });

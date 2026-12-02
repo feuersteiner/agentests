@@ -1,6 +1,7 @@
 import { CountOrchestrator } from '../count/index.ts';
 import type { AgentTestEngines } from '../engines/types.ts';
 import type { Source } from '../sources/index.ts';
+import type { AgentTestLogListener } from '../types.ts';
 import type { AgentTestSelect, AgentTestSelectFilters } from './types.ts';
 
 /** The decide score a source needs to be selected. */
@@ -28,11 +29,14 @@ const toMarker = (id: string): Marker => {
 	return { text, pattern: new RegExp(`(?<!\\w-?)${escaped}(?!-?\\w)`) };
 };
 
-/** Picks the sources a Test inspects. */
+/** Picks the sources a Test inspects, giving `onLog` its progress lines. */
 export class SelectOrchestrator {
 	private readonly count: CountOrchestrator;
 
-	constructor(private readonly engines: AgentTestEngines) {
+	constructor(
+		private readonly engines: AgentTestEngines,
+		private readonly onLog: AgentTestLogListener = () => undefined
+	) {
 		this.count = new CountOrchestrator(engines);
 	}
 
@@ -48,14 +52,14 @@ export class SelectOrchestrator {
 		sources: Source[],
 		id?: string
 	): Promise<Source[]> => {
-		console.log(`Selecting among ${sources.length} source(s)`);
+		this.onLog(`Selecting among ${sources.length} source(s)`);
 		const marker = id === undefined ? undefined : toMarker(id);
 		const selectors = select === undefined || Array.isArray(select) ? select : [select];
 		const flagged = selectors
 			? await Promise.all(sources.map((source) => this.isFlagged(source, selectors, marker)))
 			: sources.map((source) => !this.isIgnored(source, marker));
 		const selected = sources.filter((_, index) => flagged[index]);
-		console.log(`${selected.length} of ${sources.length} source(s) selected`);
+		this.onLog(`${selected.length} of ${sources.length} source(s) selected`);
 		return selected;
 	};
 
@@ -103,13 +107,13 @@ export class SelectOrchestrator {
 	private readonly isIgnored = (source: Source, marker: Marker | undefined): boolean => {
 		if (marker === undefined || source.kind === 'directory' || !marker.pattern.test(source.open()))
 			return false;
-		console.log(`${source.path} has been ignored by ${marker.text}`);
+		this.onLog(`${source.path} has been ignored by ${marker.text}`);
 		return true;
 	};
 
 	/** Logs the source as selected. */
 	private readonly flag = (source: Source): true => {
-		console.log(`${source.path} has been selected`);
+		this.onLog(`${source.path} has been selected`);
 		return true;
 	};
 

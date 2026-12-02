@@ -83,7 +83,7 @@ await expect(engines.decide('text', 'Is it fine?')).rejects.toThrow('no implemen
 
 `agentests.ts`
 
-- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {})`: the real `Agentests` built with `ENV`, so `config` must name `DECISION_KEY`; the given engines replace the real ones, `decide` not given rejects, `glob`, `grep`, `count`, and `word` stay real unless given. Every assertion without a `count` that a source reaches past its `grep` calls `decide`, so a run with findings from such assertions stubs it; an assertion with a `count` never does.
+- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {}, onLog?: AgentTestLogListener)`: the real `Agentests` built with `ENV` and `onLog`, which receives its progress lines, so `config` must name `DECISION_KEY`; the given engines replace the real ones, `decide` not given rejects, `glob`, `grep`, `count`, and `word` stay real unless given. Every assertion without a `count` that a source reaches past its `grep` calls `decide`, so a run with findings from such assertions stubs it; an assertion with a `count` never does.
 
 ```ts
 await expect(new StubAgentests(validConfig()).run({ kind: 'all' })).rejects.toThrow(

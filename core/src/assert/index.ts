@@ -2,6 +2,7 @@ import { CountOrchestrator } from '../count/index.ts';
 import type { AgentTestEngines } from '../engines/types.ts';
 import { toLines } from '../sources/index.ts';
 import type { Source } from '../sources/index.ts';
+import type { AgentTestLogListener } from '../types.ts';
 import type {
 	AgentTestAssert,
 	AgentTestAssertion,
@@ -60,11 +61,14 @@ const toInputs = (source: Source, { each }: AgentTestAssertion): Input[] =>
 				text.trim().length > 0 ? [{ text, line: index + 1 }] : []
 			);
 
-/** Judges the sources a Test inspects. */
+/** Judges the sources a Test inspects, giving `onLog` its progress lines. */
 export class AssertOrchestrator {
 	private readonly count: CountOrchestrator;
 
-	constructor(private readonly engines: AgentTestEngines) {
+	constructor(
+		private readonly engines: AgentTestEngines,
+		private readonly onLog: AgentTestLogListener = () => undefined
+	) {
 		this.count = new CountOrchestrator(engines);
 	}
 
@@ -74,7 +78,7 @@ export class AssertOrchestrator {
 		thresholds: AgentTestThresholds,
 		sources: Source[]
 	): Promise<AgentTestFinding[]> => {
-		console.log(`Asserting ${sources.length} source(s) against ${assert.length} assertion(s)`);
+		this.onLog(`Asserting ${sources.length} source(s) against ${assert.length} assertion(s)`);
 		const pairs = sources.flatMap((source) => assert.map((assertion) => ({ source, assertion })));
 		const judgments = await Promise.all(
 			pairs.map(({ source, assertion }) => this.judge(source, assertion, thresholds))
@@ -89,7 +93,7 @@ export class AssertOrchestrator {
 		const warned = new Set(
 			findings.map(({ source }) => source).filter((source) => !failed.has(source))
 		);
-		console.log(
+		this.onLog(
 			`${failed.size} of ${sources.length} source(s) failed, ${warned.size} more only warned`
 		);
 		return findings;
@@ -117,8 +121,8 @@ export class AssertOrchestrator {
 			: outcomes.includes('warn')
 				? 'warn'
 				: undefined;
-		if (outcome === 'fail') console.log(`${source.path} has failed ${assertion.id}`);
-		if (outcome === 'warn') console.log(`${source.path} has warned on ${assertion.id}`);
+		if (outcome === 'fail') this.onLog(`${source.path} has failed ${assertion.id}`);
+		if (outcome === 'warn') this.onLog(`${source.path} has warned on ${assertion.id}`);
 		if (outcome === undefined) return undefined;
 		const lines = inputs.flatMap(({ text, line }, index) => {
 			const verdict = verdicts[index];
