@@ -498,3 +498,37 @@ describe('agentests run with count', () => {
 		]);
 	});
 });
+
+describe('agentests run with an ignore marker', () => {
+	/** A source failing both Tests, holding the marker of `no-todo`. */
+	const MARKED = '// TODO and FIXME\n// ignore-agentests-no-todo\n';
+
+	/** The progress line a source holding the marker of `no-todo` prints. */
+	const IGNORED = 'src/marked.ts has been ignored by ignore-agentests-no-todo';
+
+	test('exits 0 with the ignored line and no finding line when the only failing source holds the marker, without reaching the unreachable model', async () => {
+		const files = { ...configFile(), ...testFolder(noTodo), 'src/marked.ts': MARKED };
+		await inTempRepo(files, (dir) => {
+			const result = runCli(['run'], { cwd: dir, env });
+			expect(result.exitCode).toBe(0);
+			expect(result.lines).toContain(IGNORED);
+			expect(findingLines(result.lines)).toEqual([]);
+			expect(result.stderr).toBe('');
+		});
+	});
+
+	test('exits 1 with the finding lines of the other Test and of the sources without the marker', async () => {
+		await withFailingModel(async (setup) => {
+			const files = { ...setup, 'src/marked.ts': MARKED, 'src/a.ts': '// TODO: a\n' };
+			await inTempRepo(files, (dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(result.lines.filter((line) => line.includes('has been ignored'))).toEqual([IGNORED]);
+				expect(findingLines(result.lines)).toEqual([
+					fixmeLine('src/marked.ts'),
+					todoLine('src/a.ts')
+				]);
+			});
+		});
+	});
+});

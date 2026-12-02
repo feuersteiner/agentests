@@ -591,3 +591,108 @@ describe('Agentests.run with count', () => {
 		});
 	});
 });
+
+describe('Agentests.run with an ignore marker', () => {
+	/** A source failing both `no-todo` and `no-fixme`, holding the marker of `no-todo`. */
+	const MARKED = '// TODO and FIXME\n// ignore-agentests-no-todo\n';
+
+	test('a source holding the marker of a Test makes no model call and gets no finding for that Test, and the other Test judges it as before', async () => {
+		const { engines, calls } = stubEngines({ decide: () => 0 });
+		const files = { ...twoTests, 'src/marked.ts': MARKED };
+		await inTempRepo(files, async () => {
+			const results = await new StubAgentests(validConfig(), { decide: engines.decide }).run({
+				kind: 'all'
+			});
+			expect(results.map(({ failed }) => failed)).toEqual([true, true]);
+			expect(summarize(results)).toEqual([
+				{ id: 'no-fixme', paths: ['src/fixme.ts', 'src/marked.ts'] },
+				{ id: 'no-todo', paths: ['src/todo.ts'] }
+			]);
+		});
+		const asked = (criteria: string): string[] =>
+			calls.filter((call) => call.criteria === criteria).map(({ input }) => input);
+		expect(asked(noFixme.assert[0]!.description)).toEqual(['// FIXME', MARKED]);
+		expect(asked(noTodo.assert[0]!.description)).toEqual(['// TODO']);
+	});
+
+	test('a Test whose only failing source holds its marker passes', async () => {
+		await inTempRepo({ ...testFolder(noTodo), 'src/todo.ts': MARKED }, async () => {
+			const [result] = await new StubAgentests(validConfig()).run({ kind: 'all' });
+			expect(result!.failed).toBe(false);
+			expect(result!.findings).toEqual([]);
+		});
+	});
+
+	test('judging line by line, no line of a source holding the marker reaches the model', async () => {
+		const files = {
+			'.agents/tests/no-todo/test.yaml': DEFAULT_EACH,
+			'src/a.ts': `${FOUR_LINES}// ignore-agentests-no-todo\n`,
+			'src/b.ts': FOUR_LINES
+		};
+		const { engines, calls } = stubEngines({ decide: () => 0 });
+		await inTempRepo(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), { decide: engines.decide }).run({
+				kind: 'all'
+			});
+			expect(result!.findings.map(({ source }) => source.path)).toEqual(['src/b.ts']);
+		});
+		expect(calls.map(({ input }) => input)).toEqual([
+			'const a = 1; // TODO',
+			'const c = 3; // TODO'
+		]);
+	});
+
+	test('a source holding the marker of a Test of counts gets no finding', async () => {
+		const sized = validTest({
+			id: 'sized',
+			select: { glob: 'docs/**' },
+			assert: [
+				{
+					id: 'short-file',
+					description: 'A file holds at most one line.',
+					error: 'Split the file.',
+					each: 'file',
+					count: { lines: { max: 1 } }
+				},
+				{
+					id: 'short-lines',
+					description: 'No line is longer than ten characters.',
+					error: 'Wrap the line.',
+					each: 'line',
+					count: { chars: { max: 10 } }
+				}
+			]
+		});
+		const files = {
+			...testFolder(sized),
+			'docs/long.md': 'a line far too wide\nb\n',
+			'docs/marked.md': 'a line far too wide\n<!-- ignore-agentests-sized -->\n'
+		};
+		await inTempRepo(files, async () => {
+			const [result] = await new StubAgentests(validConfig()).run({ kind: 'all' });
+			expect(result!.findings.map(({ source, assertion }) => [source.path, assertion.id])).toEqual([
+				['docs/long.md', 'short-file'],
+				['docs/long.md', 'short-lines']
+			]);
+		});
+	});
+
+	test('a source holding the marker of a gated Test does not meet its gate', async () => {
+		const files = {
+			...testFolder(gated('fail')),
+			'src/a.ts': '// TODO FIXME\n// ignore-agentests-gated\n',
+			'src/b.ts': '// TODO'
+		};
+		await inTempRepo(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).run({ kind: 'all' });
+			expect(result!.failed).toBe(false);
+			expect(
+				result!.findings.map(({ source, assertion, outcome }) => [
+					source.path,
+					assertion.id,
+					outcome
+				])
+			).toEqual([['src/b.ts', 'no-todo', 'warn']]);
+		});
+	});
+});

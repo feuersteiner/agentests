@@ -24,7 +24,7 @@ export class EvalOrchestrator {
 		const sources = this.scope
 			.runFolder(definition.root)
 			.filter((source) => source.path !== EVAL_FILE);
-		const selected = await this.select.run(test.select, sources);
+		const selected = await this.select.run(test.select, sources, test.id);
 		const { failed, findings } = this.gate.run(
 			test.gate,
 			selected.length ? await this.assert.run(test.assert, test.thresholds, selected) : []

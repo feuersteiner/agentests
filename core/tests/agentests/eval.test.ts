@@ -377,3 +377,92 @@ describe('Agentests.eval with count', () => {
 		});
 	});
 });
+
+describe('Agentests.eval with an ignore marker', () => {
+	/** A file failing `no-todo`, holding the marker of the Test `id`. */
+	const markedFor = (id: string): string => `// TODO\n// ignore-agentests-${id}\n`;
+
+	test('an eval whose only file holds the marker of the Test gets skip, with no model call, and the marker of another Test changes nothing', async () => {
+		const files = testFolder(validTest(), {
+			ignored: { expect: 'skip', files: { 'src/a.ts': markedFor('no-todo') } },
+			other: { expect: 'fail', files: { 'src/a.ts': markedFor('no-fixme') } }
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).eval();
+			expect(result!.evals.map(({ actual, matches }) => [actual, matches])).toEqual([
+				['skip', true],
+				['fail', true]
+			]);
+		});
+		const ignored = testFolder(validTest(), {
+			ignored: { expect: 'skip', files: { 'src/a.ts': markedFor('no-todo') } }
+		});
+		await inTempDir(ignored, async () => {
+			const [result] = await new StubAgentests(validConfig()).eval();
+			expect(result!.evals.map(({ actual }) => actual)).toEqual(['skip']);
+		});
+	});
+
+	test('an eval with the marker in one of two files judges the other', async () => {
+		const files = testFolder(validTest(), {
+			mixed: {
+				expect: 'fail',
+				files: { 'src/a.ts': markedFor('no-todo'), 'src/b.ts': '// TODO' }
+			}
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).eval();
+			expect(summarize(result!.evals[0]!).findings).toEqual([
+				{ path: 'src/b.ts', assertion: 'no-todo' }
+			]);
+		});
+	});
+});
+
+describe('Agentests.eval with an ignore marker and folders', () => {
+	/** A file failing `no-todo`, holding its marker. */
+	const MARKED = '// TODO\n// ignore-agentests-no-todo\n';
+
+	/** `no-todo` with no select, so its folders are inspected too. */
+	const unselected = validTest({ select: undefined });
+
+	/** `no-todo` with a glob that keeps the folders under `src/` too, though not `src` itself. */
+	const folders = validTest({ select: { glob: 'src/**' } });
+
+	test.each<[string, ReturnType<typeof validTest>, string, AgentTestOutcome, string[]]>([
+		[
+			'a marked file at the eval root, with no select, leaves nothing selected: skip',
+			unselected,
+			'a.ts',
+			'skip',
+			[]
+		],
+		[
+			'a marked file in a folder, with no select, leaves the folder selected and judged: pass',
+			unselected,
+			'src/a.ts',
+			'pass',
+			['Directory "src" at "src":']
+		],
+		[
+			'a marked file two folders down, with a glob keeping folders, leaves the folder it keeps selected and judged: pass',
+			folders,
+			'src/sub/a.ts',
+			'pass',
+			['Directory "sub" at "src/sub":']
+		]
+	])('%s', async (_, definition, path, actual, judged) => {
+		const files = testFolder(definition, { only: { expect: 'skip', files: { [path]: MARKED } } });
+		const grepped: string[] = [];
+		const grep = async (input: string): Promise<number> => {
+			grepped.push(input.split('\n')[0]!);
+			return 0;
+		};
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), { grep }).eval();
+			expect(result!.evals.map((entry) => entry.actual)).toEqual([actual]);
+			expect(result!.evals[0]!.findings).toEqual([]);
+		});
+		expect(grepped.sort()).toEqual(judged);
+	});
+});

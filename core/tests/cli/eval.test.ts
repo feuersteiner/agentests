@@ -282,3 +282,68 @@ describe('agentests eval with several selectors', () => {
 		);
 	});
 });
+
+describe('agentests eval with an ignore marker', () => {
+	/** An eval of `no-todo` whose only file fails it and holds its marker. */
+	const ignored = {
+		expect: 'skip' as const,
+		files: { 'src/a.ts': '// TODO\n// ignore-agentests-no-todo\n' }
+	};
+
+	test('exits 0 when an eval whose only file holds the marker of the Test expects skip, without reaching the unreachable model', async () => {
+		await inTempDir({ ...configFile(), ...testFolder(validTest(), { ignored }) }, (dir) => {
+			const result = runCli(['eval'], { cwd: dir, env: KEYS });
+			expect(result.exitCode).toBe(0);
+			expect(result.lines).toContain('src/a.ts has been ignored by ignore-agentests-no-todo');
+			expect(result.lines.at(-1)).toBe('1 of 1 eval(s) match.');
+		});
+	});
+
+	test('exits 1 when such an eval expects fail', async () => {
+		const evals = { ignored: { ...ignored, expect: 'fail' as const } };
+		await inTempDir({ ...configFile(), ...testFolder(validTest(), evals) }, (dir) => {
+			const result = runCli(['eval'], { cwd: dir, env: KEYS });
+			expect(result.exitCode).toBe(1);
+			expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
+				'no-todo/ignored  expected fail, got skip'
+			]);
+		});
+	});
+});
+
+describe('agentests eval with an ignore marker and folders', () => {
+	/** A file failing `no-todo`, holding its marker. */
+	const MARKED = '// TODO\n// ignore-agentests-no-todo\n';
+
+	test.each<[string, ReturnType<typeof validTest>, string, string]>([
+		[
+			'a marked file at the root, with no select, gets skip',
+			validTest({ select: undefined }),
+			'a.ts',
+			'skip'
+		],
+		[
+			'a marked file in a folder, with no select, gets pass on the folder',
+			validTest({ select: undefined }),
+			'src/a.ts',
+			'pass'
+		],
+		[
+			'a marked file two folders down, with a glob keeping folders, gets pass on the folder',
+			validTest({ select: { glob: 'src/**' } }),
+			'src/sub/a.ts',
+			'pass'
+		]
+	])('%s, printing the ignored line', async (_, definition, path, actual) => {
+		const evals = { only: { expect: 'skip' as const, files: { [path]: MARKED } } };
+		await inTempDir({ ...configFile(), ...testFolder(definition, evals) }, (dir) => {
+			const result = runCli(['eval'], { cwd: dir, env: KEYS });
+			expect(result.lines).toContain(`${path} has been ignored by ignore-agentests-no-todo`);
+			expect(result.lines).toContain(
+				`${actual === 'skip' ? '✓' : '✗'} Expected skip, got ${actual}`
+			);
+			expect(result.exitCode).toBe(actual === 'skip' ? 0 : 1);
+			expect(result.stderr).toBe('');
+		});
+	});
+});

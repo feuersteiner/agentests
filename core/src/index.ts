@@ -63,7 +63,7 @@ export class Agentests {
 		sources: Source[]
 	): Promise<AgentTestResult> => {
 		console.log(`Test ${test.id}`);
-		const selected = await this.select.run(test.select, sources);
+		const selected = await this.select.run(test.select, sources, test.id);
 		const findings = await this.assert.run(test.assert, test.thresholds, selected);
 		return { test, ...this.gate.run(test.gate, findings) };
 	};
