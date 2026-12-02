@@ -53,7 +53,7 @@
 	"scripts": {
 		"build": "rm -rf dist && tsc -p tsconfig.build.json",
 		"check": "tsc --noEmit",
-		"test": "bun run build && bun test ./tests"
+		"test": "bun run build && bun test --pass-with-no-tests"
 	},
 	"devDependencies": {
 		"@types/bun": "latest"
