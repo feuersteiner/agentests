@@ -273,8 +273,10 @@ select:
 
 `glob` and `grep` of every selector run first, so a selector without `decide` that keeps a file
 spares every `decide`. The `decide` of the other selectors then runs in list order until one keeps
-the file, and a `decide` several selectors share is asked once. A file costs at most one call per
-distinct `decide` among the selectors whose `glob` and `grep` it passes.
+the file, and a `decide` several selectors share is asked once. Each criterion of a `decide` is its
+own model call, so a `decide` written as a list of three questions costs three. A file costs at most
+one model call per criterion of each distinct `decide` among the selectors whose `glob` and `grep`
+it passes.
 
 `agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
 a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,

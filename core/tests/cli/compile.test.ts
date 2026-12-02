@@ -296,6 +296,9 @@ describe('compile prompts', () => {
 		expect(prompt).toContain(
 			'Write a list of selectors only when the places the rule covers need different filters'
 		);
+		expect(prompt).toContain(
+			'costs one model call per criterion, one for text and one per item for a list'
+		);
 		expect(prompt).toContain('none when a selector without `decide` keeps the source');
 		expect(prompt).toContain('a `decide` several selectors share asked once');
 		expect(prompt).toContain(SELECTORS_EXAMPLE);

@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { createDecideEngine } from '../../src/engines/decide.ts';
 import { createGlobEngine } from '../../src/engines/glob.ts';
 import { SelectOrchestrator } from '../../src/select/index.ts';
 import { InMemorySource, Source } from '../../src/sources/index.ts';
 import { stubEngines } from '../helpers/engines.ts';
+import { ENV, validConfig } from '../helpers/fixtures.ts';
 import type { AgentTestEngines } from '../../src/engines/types.ts';
 import type { AgentTestSelect, AgentTestSelector } from '../../src/select/types.ts';
 import type { EngineCall } from '../helpers/engines.ts';
@@ -318,7 +320,7 @@ describe('SelectOrchestrator with several selectors', () => {
 		).toEqual(['Is it customer copy?', ['Is it customer copy?']]);
 	});
 
-	test('with N selectors that each decide and none selects, a source costs N model calls at most, and the others none', async () => {
+	test('with N selectors that each decide on one text criterion and none selects, a source reaches the decide engine N times at most, once per selector whose glob it passes', async () => {
 		const { engines, calls } = stubEngines({ glob: realGlob, decide: () => 0 });
 		const selectors: AgentTestSelector[] = [
 			{ id: 'a', glob: '**/*.md', decide: 'First?' },
@@ -344,4 +346,81 @@ describe('SelectOrchestrator with several selectors', () => {
 		await selectWith(engines).run(selectors, [source]);
 		expect(source.opens).toBe(0);
 	});
+});
+
+/**
+ * Runs `run` with the real decide engine while every fetch is answered in this process, never
+ * reaching the network, with `probability` for each question; returns what `run` returned and the
+ * requests the engine sent, each one model call, then restores fetch.
+ */
+const withCountedModelCalls = async <T>(
+	probability: number,
+	run: (decide: AgentTestEngines['decide']) => Promise<T>
+): Promise<{ result: T; requests: string[] }> => {
+	const original = globalThis.fetch;
+	const requests: string[] = [];
+	globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+		const body = JSON.parse(String(init?.body)) as { questions: { name: string }[] };
+		requests.push(String(init?.body));
+		return Response.json({
+			answers: body.questions.map(({ name }) => ({ type: 'predicate', name, probability }))
+		});
+	}) as unknown as typeof fetch;
+	try {
+		const result = await run(createDecideEngine(validConfig().decision, ENV));
+		return { result, requests };
+	} finally {
+		globalThis.fetch = original;
+	}
+};
+
+describe('SelectOrchestrator model calls with the real decide engine', () => {
+	const CRITERIA = ['Is it marketing copy?', 'Is it a legal notice?'];
+
+	test('a decide of k criteria shared by two selectors costs k model calls for one source, not one', async () => {
+		const selectors: AgentTestSelector[] = [
+			{ id: 'content', glob: '**/*.md', decide: CRITERIA },
+			{ id: 'emails', glob: 'emails/**', decide: CRITERIA }
+		];
+		const { result, requests } = await withCountedModelCalls(0, async (decide) => {
+			const { engines } = stubEngines({ glob: realGlob, decide });
+			return selectWith(engines).run(selectors, [new InMemorySource('emails/a.md', 'email a')]);
+		});
+		expect(result).toEqual([]);
+		expect(requests).toHaveLength(CRITERIA.length);
+		expect(CRITERIA.every((criterion) => requests.some((body) => body.includes(criterion)))).toBe(
+			true
+		);
+	});
+
+	test.each<[string, AgentTestSelect, number]>([
+		['a map with a text decide', { decide: 'Is it copy?' }, 1],
+		['a map with a list decide', { decide: CRITERIA }, 2],
+		[
+			'two selectors with distinct decides of one and two criteria',
+			[
+				{ id: 'a', decide: 'Is it copy?' },
+				{ id: 'b', decide: CRITERIA }
+			],
+			3
+		],
+		[
+			'three selectors sharing one list decide and adding a text one',
+			[
+				{ id: 'a', decide: CRITERIA },
+				{ id: 'b', decide: CRITERIA },
+				{ id: 'c', decide: 'Is it copy?' }
+			],
+			3
+		]
+	])(
+		'when no decide keeps the source, it costs one model call per criterion of each distinct decide, the documented bound: %s',
+		async (_, select, bound) => {
+			const { requests } = await withCountedModelCalls(0, async (decide) => {
+				const { engines } = stubEngines({ decide });
+				return selectWith(engines).run(select, [new InMemorySource('a.md', 'a')]);
+			});
+			expect(requests).toHaveLength(bound);
+		}
+	);
 });
