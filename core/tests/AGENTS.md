@@ -2,7 +2,7 @@
 
 ## Layout
 
-- One folder per `src/` folder (`loader/`, `engines/`, `sources/`, `scope/`, `select/`, `assert/`, `gate/`, `eval/`), plus `cli/` for the commands, `agentests/` for `Agentests`, `package/` for the public exports and the Node-only rule, and `helpers/` for the shared helpers below.
+- One folder per `src/` folder (`loader/`, `engines/`, `sources/`, `scope/`, `count/`, `select/`, `assert/`, `gate/`, `eval/`), plus `cli/` for the commands, `agentests/` for `Agentests`, `package/` for the public exports and the Node-only rule, and `helpers/` for the shared helpers below.
 - `models/`: a fixture repository of real Tests for the owner's paid model runs, not a suite; see its `AGENTS.md`.
 - Test files are kebab-case `*.test.ts`; no snapshot files.
 
@@ -83,7 +83,7 @@ await expect(engines.decide('text', 'Is it fine?')).rejects.toThrow('no implemen
 
 `agentests.ts`
 
-- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {})`: the real `Agentests` built with `ENV`, so `config` must name `DECISION_KEY`; the given engines replace the real ones, `decide` not given rejects, `glob` and `grep` stay real unless given. Every assertion a source reaches past its `grep` calls `decide`, so a run with findings stubs it.
+- `class StubAgentests extends Agentests`, `constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {})`: the real `Agentests` built with `ENV`, so `config` must name `DECISION_KEY`; the given engines replace the real ones, `decide` not given rejects, `glob`, `grep`, `count`, and `word` stay real unless given. Every assertion without a `count` that a source reaches past its `grep` calls `decide`, so a run with findings from such assertions stubs it; an assertion with a `count` never does.
 
 ```ts
 await expect(new StubAgentests(validConfig()).run({ kind: 'all' })).rejects.toThrow(
@@ -116,4 +116,13 @@ await inDecisionServer(0, (url) =>
 ```ts
 const result = runCli(['list'], { cwd: dir });
 expect(result.lines).toEqual(['no-todo  No TODO']);
+```
+
+- `runNode = (script: string, env?: Record<string, string>): string`: runs an ES module `script` on Node in the OS temp directory, the child seeing only `PATH`, `HOME`, and `env`; `{{dist}}` in the script stands for the URL of the built `dist/` folder, so it can import the built package, as when a test pins a result on Node that the suite also checks under Bun. Returns the trimmed stdout; throws when Node exits non-zero or `dist/` is missing.
+
+```ts
+const out = runNode(
+	"import { createCountEngine } from '{{dist}}src/engines/count.js'; console.log(await createCountEngine()('a b', 'words'));"
+);
+expect(out).toBe('2');
 ```

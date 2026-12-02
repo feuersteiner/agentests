@@ -17,6 +17,7 @@ export {
 } from './src/loader/index.ts';
 export { createEngines } from './src/engines/index.ts';
 export { ScopeOrchestrator } from './src/scope/index.ts';
+export { CountOrchestrator } from './src/count/index.ts';
 export { SelectOrchestrator } from './src/select/index.ts';
 export { AssertOrchestrator } from './src/assert/index.ts';
 export { GateOrchestrator } from './src/gate/index.ts';

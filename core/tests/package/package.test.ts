@@ -30,6 +30,7 @@ describe('public exports', () => {
 			'Agentests',
 			'AssertOrchestrator',
 			'CONFIG_PATH',
+			'CountOrchestrator',
 			'DirectorySource',
 			'EVAL_FILE',
 			'EvalOrchestrator',

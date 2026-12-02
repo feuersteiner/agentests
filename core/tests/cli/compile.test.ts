@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
 	NEW_TEST_PROMPT,
 	toCompilePrompt,
 	toRulePrompt
 } from '../../cli/commands/compile/prompts.ts';
 import {
+	COUNT_EXAMPLE,
+	COUNT_RULES,
 	EACH_EXAMPLE,
 	EXAMPLE,
 	GATE_EXAMPLE,
@@ -313,6 +316,82 @@ describe('compile prompts', () => {
 			{ id: 'content', glob: 'content/**/*.md' },
 			{ id: 'priced-emails', glob: 'emails/**/*.md', grep: '\\$|€|[Pp]rice' }
 		]);
+	});
+
+	test('toCompilePrompt teaches count: its units and bounds, that it judges with no model call, whatever the thresholds, and when to write it', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain('an optional `grep`, an optional `count`, and an optional `each`');
+		expect(prompt).toContain(
+			'`count` is a map of at least one of `lines`, `words`, `chars`, and `mentions`'
+		);
+		expect(prompt).toContain('`mentions` also takes one of `word`');
+		expect(prompt).toContain(
+			'An assertion with a `count` takes no `grep`, and its `count.lines` needs `each: file`'
+		);
+		expect(prompt).toContain(
+			'An assertion with a `count` is judged by it alone, with no model call'
+		);
+		expect(prompt).toContain('one breaking a bound fails, whatever the thresholds');
+		expect(prompt).toContain('is never sent to the model');
+		expect(prompt).toContain('the `count` of a gate counts assertions');
+		expect(prompt).toContain('a map with at least one of `glob`, `grep`, `count`, `decide`');
+		expect(prompt).toContain('`glob`, `grep`, and `count` are local and free');
+		expect(prompt).toContain(COUNT_EXAMPLE);
+	});
+
+	test('toCompilePrompt names all four select filters for a selector of a list too, and the loader takes a selector with only a count', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain(
+			'a map with at least one of `glob`, `grep`, `count`, `decide`, or a nonempty list of selectors, each with an `id` (kebab-case, unique among the selectors) and at least one of those four;'
+		);
+		expect(prompt).not.toContain('those three');
+		const yaml = EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		const replaced = yaml.replace(
+			"select:\n  glob: 'src/routes/**/*.ts'\n",
+			'select:\n  - id: long\n    count:\n      lines: { min: 300 }\n'
+		);
+		expect(parseTest(replaced).select).toEqual([{ id: 'long', count: { lines: { min: 300 } } }]);
+	});
+
+	test('the count example in the compile prompt holds valid assertions of the example test.yaml, judged by file and by line', () => {
+		const yaml = EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		const assertions = COUNT_EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		const counted = parseTest(`${yaml}${assertions}`).assert.slice(-2);
+		expect(counted.map(({ id, each, count, grep }) => ({ id, each, count, grep }))).toEqual([
+			{
+				id: 'few-todos',
+				each: 'file',
+				count: { mentions: { word: 'TODO', max: 3 } },
+				grep: undefined
+			},
+			{ id: 'line-width', each: 'line', count: { chars: { max: 120 } }, grep: undefined }
+		]);
+	});
+
+	test('the counting rules read word for word the same in the compile prompt, the README and core/AGENTS.md', () => {
+		/** The text with every run of whitespace as one space, so line wrapping does not count. */
+		const flat = (text: string): string => text.replace(/\s+/g, ' ');
+		const readme = flat(readFileSync(new URL('../../../README.md', import.meta.url), 'utf8'));
+		const guide = flat(readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8'));
+		const prompt = flat(toCompilePrompt('no-todo', RULE));
+		expect(COUNT_RULES).toHaveLength(9);
+		for (const rule of COUNT_RULES) {
+			expect(prompt).toContain(flat(rule));
+			expect(readme).toContain(flat(rule));
+			expect(guide).toContain(flat(rule));
+		}
+	});
+
+	test('no doc promises a count by Intl.Segmenter, graphemes, or ASCII word boundaries any more', () => {
+		const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8');
+		const guide = readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8');
+		const prompt = toCompilePrompt('no-todo', RULE);
+		for (const text of [readme, guide, prompt]) {
+			expect(text).not.toContain('Intl.Segmenter');
+			expect(text).not.toContain('grapheme');
+			expect(text).not.toContain('no ASCII letter');
+			expect(text).not.toContain('one alternation');
+		}
 	});
 
 	const prompts: [string, string][] = [

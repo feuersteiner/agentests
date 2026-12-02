@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { createCountEngine } from '../../src/engines/count.ts';
 import { createDecideEngine } from '../../src/engines/decide.ts';
 import { createGlobEngine } from '../../src/engines/glob.ts';
+import { createGrepEngine } from '../../src/engines/grep.ts';
+import { createWordEngine } from '../../src/engines/word.ts';
 import { SelectOrchestrator } from '../../src/select/index.ts';
 import { InMemorySource, Source } from '../../src/sources/index.ts';
 import { stubEngines } from '../helpers/engines.ts';
@@ -345,6 +348,78 @@ describe('SelectOrchestrator with several selectors', () => {
 		];
 		await selectWith(engines).run(selectors, [source]);
 		expect(source.opens).toBe(0);
+	});
+});
+
+describe('SelectOrchestrator with count', () => {
+	/** Stub engines with the real glob, grep, count, and word engines; decide answers `decide`. */
+	const offline = (decide?: () => number) =>
+		stubEngines({
+			glob: realGlob,
+			grep: createGrepEngine(),
+			count: createCountEngine(),
+			word: createWordEngine(),
+			...(decide ? { decide } : {})
+		});
+
+	const files = (): InMemorySource[] => [
+		new InMemorySource('docs/short.md', 'one\ntwo\n'),
+		new InMemorySource('docs/long.md', 'one\ntwo\nthree\nfour\n'),
+		new InMemorySource('src/long.ts', 'a\nb\nc\nd\n')
+	];
+
+	test('a count alone selects the sources whose whole content keeps its bounds, with no model call', async () => {
+		const { engines, calls } = offline();
+		const selected = await selectWith(engines).run({ count: { lines: { min: 3 } } }, files());
+		expect(pathsOf(selected)).toEqual(['docs/long.md', 'src/long.ts']);
+		expect(enginesCalled(calls)).toEqual(['count', 'count', 'count']);
+	});
+
+	test('count runs after glob and grep, on the whole content, and before decide', async () => {
+		const { engines, calls } = offline(() => 1);
+		const select: AgentTestSelect = {
+			glob: 'docs/**',
+			grep: 'two',
+			count: { lines: { min: 3 } },
+			decide: 'Is it a guide?'
+		};
+		const selected = await selectWith(engines).run(select, files());
+		expect(pathsOf(selected)).toEqual(['docs/long.md']);
+		expect(calls).toEqual([
+			{ engine: 'glob', input: 'docs/short.md', criteria: 'docs/**' },
+			{ engine: 'glob', input: 'docs/long.md', criteria: 'docs/**' },
+			{ engine: 'glob', input: 'src/long.ts', criteria: 'docs/**' },
+			{ engine: 'grep', input: 'one\ntwo\n', criteria: 'two' },
+			{ engine: 'grep', input: 'one\ntwo\nthree\nfour\n', criteria: 'two' },
+			{ engine: 'count', input: 'one\ntwo\n', criteria: 'lines' },
+			{ engine: 'count', input: 'one\ntwo\nthree\nfour\n', criteria: 'lines' },
+			{ engine: 'decide', input: 'one\ntwo\nthree\nfour\n', criteria: 'Is it a guide?' }
+		]);
+	});
+
+	test('a selector with a count and no decide that keeps the source spares the decide of another selector', async () => {
+		const { engines, calls } = offline(() => 1);
+		const selectors: AgentTestSelector[] = [
+			{ id: 'asked', glob: 'docs/**', decide: 'Is it a guide?' },
+			{ id: 'long', count: { lines: { min: 3 } } }
+		];
+		const selected = await selectWith(engines).run(selectors, [
+			new InMemorySource('docs/long.md', 'one\ntwo\nthree\n')
+		]);
+		expect(pathsOf(selected)).toEqual(['docs/long.md']);
+		expect(enginesCalled(calls)).not.toContain('decide');
+	});
+
+	test('mentions in select count the whole content', async () => {
+		const { engines } = offline();
+		const selected = await selectWith(engines).run(
+			{ count: { mentions: { word: 'TODO', min: 2 } } },
+			[
+				new InMemorySource('a.ts', '// TODO one\n// todo two\n'),
+				new InMemorySource('b.ts', '// TODO one\n')
+			]
+		);
+		expect(pathsOf(selected)).toEqual(['a.ts']);
 	});
 });
 

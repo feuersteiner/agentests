@@ -98,12 +98,37 @@ const selectorIdProblems = (select: AgentTestDefinition['select']): string[] => 
 	});
 };
 
-/** Problems the schema cannot express: a `warn` threshold above `fail`, after defaults, duplicate assertion and selector ids, gate problems, invalid regexes, leading `!` globs. */
+/**
+ * A problem at an assertion's `grep` beside a `count`, which judges without the model, so the grep
+ * would gate nothing, and at `count.lines` on an assertion judged line by line, where every input
+ * is one line.
+ */
+const assertCountProblems = ({ assert }: AgentTestDefinition): string[] =>
+	assert.flatMap(({ grep, count, each }, index) => [
+		...(grep !== undefined && count !== undefined
+			? [
+					`assert.${index}.grep: Not allowed with count, which judges without the model; count a pattern with count.mentions`
+				]
+			: []),
+		...(count?.lines !== undefined && each === 'line'
+			? [
+					`assert.${index}.count.lines: Not allowed with each: line, where every input is one line; set each: file`
+				]
+			: [])
+	]);
+
+/** Problems the schema cannot express: a `warn` threshold above `fail`, after defaults, duplicate assertion and selector ids, gate problems, a `grep` or `count.lines` an assertion's `count` rules out, invalid regexes, leading `!` globs. */
 const testProblems = (test: AgentTestDefinition, value: unknown): string[] => {
 	const ids = new Set<string>();
 	const greps = [
-		...selectors(test.select).flatMap(([path, { grep }]) => patterns(`${path}.grep`, grep)),
-		...test.assert.flatMap((entry, index) => patterns(`assert.${index}.grep`, entry.grep))
+		...selectors(test.select).flatMap(([path, { grep, count }]) => [
+			...patterns(`${path}.grep`, grep),
+			...patterns(`${path}.count.mentions.pattern`, count?.mentions?.pattern)
+		]),
+		...test.assert.flatMap((entry, index) => [
+			...patterns(`assert.${index}.grep`, entry.grep),
+			...patterns(`assert.${index}.count.mentions.pattern`, entry.count?.mentions?.pattern)
+		])
 	];
 	return [
 		...thresholdProblems(value, test.thresholds),
@@ -116,6 +141,7 @@ const testProblems = (test: AgentTestDefinition, value: unknown): string[] => {
 		...(test.gate ?? []).flatMap((condition, index) =>
 			gateProblems(`gate.${index}`, condition, ids)
 		),
+		...assertCountProblems(test),
 		...greps.flatMap(([path, pattern]) =>
 			compiles(pattern) ? [] : [`${path}: Invalid regular expression`]
 		),

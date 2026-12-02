@@ -1,20 +1,30 @@
 import { z } from 'zod';
 import { AgentTestParamSchema, IdSchema } from '../types.ts';
+import { CountSchema } from '../count/types.ts';
 
-const REQUIRES = 'Requires glob, grep, or decide';
+const REQUIRES = 'Requires glob, grep, count, or decide';
 
 const SELECTORS = 'Expected a nonempty list of selectors';
 
-/** The filters, run in this order: glob on the path, then grep and decide on the whole content; a list inside one filter is an OR. */
+/** The filters, run in this order: glob on the path, then grep, count, and decide on the whole content; a list inside glob, grep, or decide is an OR, and every unit of a count must keep its bounds. */
 const filters = {
 	glob: AgentTestParamSchema.optional(),
 	grep: AgentTestParamSchema.optional(),
+	count: CountSchema.optional(),
 	decide: AgentTestParamSchema.optional()
 };
 
 /** True when at least one filter is given. */
-const hasFilter = (select: { glob?: unknown; grep?: unknown; decide?: unknown }): boolean =>
-	select.glob !== undefined || select.grep !== undefined || select.decide !== undefined;
+const hasFilter = (select: {
+	glob?: unknown;
+	grep?: unknown;
+	count?: unknown;
+	decide?: unknown;
+}): boolean =>
+	select.glob !== undefined ||
+	select.grep !== undefined ||
+	select.count !== undefined ||
+	select.decide !== undefined;
 
 /** Filters that pick the sources a Test inspects, written as one map; at least one is required. */
 const SelectFiltersSchema = z.strictObject(filters).refine(hasFilter, REQUIRES);

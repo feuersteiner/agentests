@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { AssertOrchestrator } from '../../src/assert/index.ts';
+import { createCountEngine } from '../../src/engines/count.ts';
+import { createGrepEngine } from '../../src/engines/grep.ts';
+import { createWordEngine } from '../../src/engines/word.ts';
 import { InMemorySource } from '../../src/sources/index.ts';
 import { stubEngines } from '../helpers/engines.ts';
 import type { EngineCall } from '../helpers/engines.ts';
@@ -483,5 +486,148 @@ describe('AssertOrchestrator.run with each', () => {
 		expect(inputsOf(calls, 'decide').sort()).toEqual(
 			['ok', 'TODO here', 'ok\nTODO here\n', 'ok', 'ok', 'ok\nok\n'].sort()
 		);
+	});
+});
+
+describe('AssertOrchestrator.run with count', () => {
+	/** Stub engines with the real count, grep, and word engines; decide is never stubbed, so a model call rejects. */
+	const offline = () =>
+		stubEngines({ count: createCountEngine(), grep: createGrepEngine(), word: createWordEngine() });
+
+	/** The outcome of each source on one assertion, as `path outcome`. */
+	const toOutcomes = (findings: AgentTestFinding[]): string[] =>
+		findings.map(({ source, outcome }) => `${source.path} ${outcome}`);
+
+	test('a count judges alone, with no model call: a source breaking a bound fails, one keeping it clears', async () => {
+		const { engines, calls } = offline();
+		const assertion = toAssertion({ count: { lines: { max: 2 } } });
+		const sources = [
+			new InMemorySource('short.md', 'one\ntwo\n'),
+			new InMemorySource('long.md', 'one\ntwo\nthree\n')
+		];
+		const findings = await toOrchestrator(engines).run([assertion], DEFAULTS, sources);
+		expect(toOutcomes(findings)).toEqual(['long.md fail']);
+		expect(calls.map(({ engine }) => engine)).toEqual(['count', 'count']);
+	});
+
+	test('a count never sends the description anywhere', async () => {
+		const { engines, calls } = offline();
+		const assertion = toAssertion({ count: { mentions: { word: 'TODO', max: 0 } } });
+		await toOrchestrator(engines).run([assertion], DEFAULTS, [source]);
+		expect(calls.some(({ criteria }) => criteria === assertion.description)).toBe(false);
+		expect(calls.map(({ engine }) => engine)).toEqual(['word']);
+	});
+
+	test.each<[string, AgentTestThresholds]>([
+		['warn 0 and fail 0', { warn: 0, fail: 0 }],
+		['warn 1 and fail 1', { warn: 1, fail: 1 }],
+		['the defaults', DEFAULTS]
+	])(
+		'a count fails a broken bound and clears a kept one whatever the thresholds: %s',
+		async (_, thresholds) => {
+			const { engines } = offline();
+			const assertion = toAssertion({ count: { words: { max: 2 } } });
+			const sources = [
+				new InMemorySource('ok.md', 'one two'),
+				new InMemorySource('no.md', 'a b c')
+			];
+			const findings = await toOrchestrator(engines).run([assertion], thresholds, sources);
+			expect(toOutcomes(findings)).toEqual(['no.md fail']);
+		}
+	);
+
+	test('each: line counts each line holding a non-whitespace character on its own, and one line breaking a bound fails the source once', async () => {
+		const { engines, calls } = offline();
+		const assertion = toAssertion({ each: 'line', count: { chars: { max: 5 } } });
+		const sources = [
+			new InMemorySource('ok.md', 'short\n\n   \nfine\n'),
+			new InMemorySource('no.md', 'short\ntoo long\nlonger still\n')
+		];
+		const findings = await toOrchestrator(engines).run([assertion], DEFAULTS, sources);
+		expect(toOutcomes(findings)).toEqual(['no.md fail']);
+		expect(inputsOf(calls, 'count').sort()).toEqual(
+			['short', 'fine', 'short', 'too long', 'longer still'].sort()
+		);
+	});
+
+	test('mentions per line and per file differ: two lines with one TODO each keep max 1 by line and break it by file', async () => {
+		const twoTodos = new InMemorySource('a.ts', '// TODO one\n// TODO two\n');
+		const count = { mentions: { word: 'TODO', max: 1 } };
+		const byLine = await toOrchestrator(offline().engines).run(
+			[toAssertion({ each: 'line', count })],
+			DEFAULTS,
+			[twoTodos]
+		);
+		const byFile = await toOrchestrator(offline().engines).run(
+			[toAssertion({ each: 'file', count })],
+			DEFAULTS,
+			[twoTodos]
+		);
+		expect(toOutcomes(byLine)).toEqual([]);
+		expect(toOutcomes(byFile)).toEqual(['a.ts fail']);
+	});
+
+	test('a pattern spanning two lines matches with each: file and never with each: line', async () => {
+		const spanning = new InMemorySource('a.md', 'end\nstart\n');
+		const count = { mentions: { pattern: 'end\\nstart', max: 0 } };
+		const byLine = await toOrchestrator(offline().engines).run(
+			[toAssertion({ each: 'line', count })],
+			DEFAULTS,
+			[spanning]
+		);
+		const byFile = await toOrchestrator(offline().engines).run(
+			[toAssertion({ each: 'file', count })],
+			DEFAULTS,
+			[spanning]
+		);
+		expect(toOutcomes(byLine)).toEqual([]);
+		expect(toOutcomes(byFile)).toEqual(['a.md fail']);
+	});
+
+	test('an empty source is one empty input with each: file, so a min fails it, and no input with each: line, so it clears', async () => {
+		const empty = new InMemorySource('empty.md', '');
+		const count = { words: { min: 1 } };
+		const byFile = await toOrchestrator(offline().engines).run(
+			[toAssertion({ each: 'file', count })],
+			DEFAULTS,
+			[empty]
+		);
+		const byLine = await toOrchestrator(offline().engines).run(
+			[toAssertion({ each: 'line', count })],
+			DEFAULTS,
+			[empty]
+		);
+		expect(toOutcomes(byFile)).toEqual(['empty.md fail']);
+		expect(toOutcomes(byLine)).toEqual([]);
+	});
+
+	test('min: 1 with each: file fails a source missing the word and clears one holding it', async () => {
+		const { engines } = offline();
+		const assertion = toAssertion({ count: { mentions: { word: 'license', min: 1 } } });
+		const sources = [
+			new InMemorySource('with.ts', '// MIT License\ncode\n'),
+			new InMemorySource('without.ts', 'code\n')
+		];
+		const findings = await toOrchestrator(engines).run([assertion], DEFAULTS, sources);
+		expect(toOutcomes(findings)).toEqual(['without.ts fail']);
+	});
+
+	test('beside a count assertion, an assertion without a count makes exactly the engine calls it makes alone', async () => {
+		const plain = toAssertion({ id: 'plain', grep: 'TODO' });
+		const counted = toAssertion({ id: 'counted', count: { lines: { max: 0 } } });
+		const alone = stubEngines({ grep: () => 1, decide: () => 0.5 });
+		await toOrchestrator(alone.engines).run([plain], DEFAULTS, [source]);
+		const together = stubEngines({ grep: () => 1, count: createCountEngine(), decide: () => 0.5 });
+		const findings = await toOrchestrator(together.engines).run([plain, counted], DEFAULTS, [
+			source
+		]);
+		expect(together.calls.filter(({ engine }) => engine !== 'count')).toEqual(alone.calls);
+		expect(together.calls.filter(({ engine }) => engine === 'count')).toEqual([
+			{ engine: 'count', input: source.open(), criteria: 'lines' }
+		]);
+		expect(findings.map(({ assertion, outcome }) => [assertion.id, outcome])).toEqual([
+			['plain', 'warn'],
+			['counted', 'fail']
+		]);
 	});
 });

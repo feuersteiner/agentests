@@ -30,9 +30,9 @@ describe('createEngines', () => {
 		expect(() => createEngines(settings, env)).toThrow(`Missing environment variable: ${variable}`);
 	});
 
-	test('returns the three engines without a network request when the decision key is present', () => {
+	test('returns the five engines without a network request when the decision key is present', () => {
 		const { created, fetches } = createOffline(() => createEngines(settings, ENV));
-		expect(Object.keys(created).sort()).toEqual(['decide', 'glob', 'grep']);
+		expect(Object.keys(created).sort()).toEqual(['count', 'decide', 'glob', 'grep', 'word']);
 		for (const engine of Object.values(created)) expect(engine).toBeFunction();
 		expect(fetches).toBe(0);
 	});
@@ -47,5 +47,17 @@ describe('createEngines', () => {
 		const { grep } = createEngines(settings, ENV);
 		expect(await grep('TODO one, TODO two', 'TODO')).toBe(2);
 		expect(await grep('nothing here', 'TODO')).toBe(0);
+	});
+
+	test('returns a working count engine', async () => {
+		const { count } = createEngines(settings, ENV);
+		expect(await count('one two\nthree\n', 'lines')).toBe(2);
+		expect(await count('one two\nthree\n', 'words')).toBe(3);
+		expect(await count('one two\nthree\n', 'chars')).toBe(12);
+	});
+
+	test('returns a working word engine', async () => {
+		const { word } = createEngines(settings, ENV);
+		expect(await word('TODO todo TODOS', 'todo')).toBe(2);
 	});
 });

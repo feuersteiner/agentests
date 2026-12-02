@@ -481,3 +481,113 @@ describe('Agentests.run with several selectors', () => {
 		expect(asked('Is it good?')).toEqual(['script', 'service', 'tool']);
 	});
 });
+
+describe('Agentests.run with count', () => {
+	/** A Test judged by counts alone: at most three lines per file, and no line over ten characters. */
+	const sized = validTest({
+		id: 'sized',
+		title: 'Sized',
+		select: { glob: 'docs/**' },
+		assert: [
+			{
+				id: 'short-file',
+				description: 'A file holds at most three lines.',
+				error: 'Split the file.',
+				each: 'file',
+				count: { lines: { max: 3 } }
+			},
+			{
+				id: 'short-lines',
+				description: 'No line is longer than ten characters.',
+				error: 'Wrap the line.',
+				each: 'line',
+				count: { chars: { max: 10 } }
+			}
+		]
+	});
+
+	const docs = {
+		'docs/ok.md': 'one\ntwo\n',
+		'docs/long.md': 'one\ntwo\nthree\nfour\n',
+		'docs/wide.md': 'a line far too wide\n'
+	};
+
+	test('a Test of counts alone fails with no model call: decide is not stubbed and never reached', async () => {
+		await inTempRepo({ ...testFolder(sized), ...docs }, async () => {
+			const [result] = await new StubAgentests(validConfig()).run({ kind: 'all' });
+			expect(result!.failed).toBe(true);
+			expect(
+				result!.findings.map(({ source, assertion, outcome }) => [
+					source.path,
+					assertion.id,
+					outcome
+				])
+			).toEqual([
+				['docs/long.md', 'short-file', 'fail'],
+				['docs/wide.md', 'short-lines', 'fail']
+			]);
+		});
+	});
+
+	test('a Test of counts alone passes with no model call when every bound holds', async () => {
+		await inTempRepo({ ...testFolder(sized), 'docs/ok.md': 'one\ntwo\n' }, async () => {
+			const [result] = await new StubAgentests(validConfig()).run({ kind: 'all' });
+			expect(result!.failed).toBe(false);
+			expect(result!.findings).toEqual([]);
+		});
+	});
+
+	test('a count failure is an assertion failure to the gate: below the gate it is reported as a warning', async () => {
+		const gated = validTest({
+			...sized,
+			gate: [{ fail: ['short-file', 'short-lines'] }]
+		});
+		await inTempRepo({ ...testFolder(gated), ...docs }, async () => {
+			const [result] = await new StubAgentests(validConfig()).run({ kind: 'all' });
+			expect(result!.failed).toBe(false);
+			expect(result!.findings.map(({ outcome }) => outcome)).toEqual(['warn', 'warn']);
+		});
+	});
+
+	test('a gate count of failing assertions counts count failures beside model failures', async () => {
+		const mixed = validTest({
+			...sized,
+			gate: [{ count: { fail: 2 } }],
+			assert: [
+				sized.assert[0]!,
+				{ id: 'no-todo', description: 'No TODO.', error: 'Remove it.', grep: 'TODO', each: 'file' }
+			]
+		});
+		const files = { 'docs/a.md': '1\n2\n3\n4 TODO\n', 'docs/b.md': '1\n2\n3\n4\n' };
+		await inTempRepo({ ...testFolder(mixed), ...files }, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).run({ kind: 'all' });
+			expect(result!.failed).toBe(true);
+			expect(
+				result!.findings.map(({ source, assertion, outcome }) => [
+					source.path,
+					assertion.id,
+					outcome
+				])
+			).toEqual([
+				['docs/a.md', 'short-file', 'fail'],
+				['docs/a.md', 'no-todo', 'fail'],
+				['docs/b.md', 'short-file', 'warn']
+			]);
+		});
+	});
+
+	test('a count in select keeps only the sources whose whole content keeps it', async () => {
+		const selected = validTest({
+			select: { glob: 'docs/**', count: { lines: { min: 3 } } },
+			assert: [sized.assert[1]!]
+		});
+		const files = {
+			'docs/short.md': 'a line far too wide\n',
+			'docs/long.md': 'a line far too wide\nb\nc\n'
+		};
+		await inTempRepo({ ...testFolder(selected), ...files }, async () => {
+			const [result] = await new StubAgentests(validConfig()).run({ kind: 'all' });
+			expect(result!.findings.map(({ source }) => source.path)).toEqual(['docs/long.md']);
+		});
+	});
+});

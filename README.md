@@ -59,8 +59,8 @@ name the Test and write this file.
 
 Ask your coding agent to run `npx agentests compile brand-voice` and follow the prompt. `compile`
 calls no model: it prints a prompt, and your agent does the work. One fuzzy rule becomes three
-clear questions in `test.yaml`, the part that runs. Each assertion's `description` is the question
-the model judges, behind a local text check, its `grep`:
+clear questions in `test.yaml`, the part that runs. Here each assertion's `description` is the
+question the model judges, behind a local text check, its `grep`:
 
 ```yaml
 version: 1
@@ -138,8 +138,8 @@ decision now reaches every commit. `npx agentests run` checks the whole reposito
 - **Engineered, not vibes.** "Is this on brand?" cannot be grepped and is too broad to ask a model
   reliably. agentests has your agent split it into narrow yes-or-no questions, with local text
   checks first. The text checks, the order of stages and the exit codes are deterministic.
-- **Fewer tokens, faster runs.** `glob` and `grep` run locally and cost nothing, so a model sees
-  only the lines, or whole files, they could not clear, one small question per call.
+- **Fewer tokens, faster runs.** `glob`, `grep` and `count` run locally and cost nothing, so a model
+  sees only the lines, or whole files, they could not clear, one small question per call.
 - **Proved on your own evals.** A compiled Test comes with its own cases and the outcome each must
   get. `eval` shows whether it holds before it blocks a single commit, and again when you change
   models.
@@ -166,9 +166,10 @@ warnings, ending the line with `, <n> warning(s)`. Exit codes: `0` clean or only
 failing Test or an eval mismatch, `2` a setup error such as a missing key, no Tests, or an
 invalid file.
 
-The model scores how likely a line, or a whole file with `each: file`, satisfies an assertion's
-`description`; one minus that score is the failure score. A failure score at or above `fail` fails
-the assertion, at or above `warn` and below `fail` warns, and below `warn` clears: a warning is for
+For an assertion without a `count`, the model scores how likely a line, or a whole file with
+`each: file`, satisfies its `description`; one minus that score is the failure score. A failure
+score at or above `fail` fails the assertion, at or above `warn` and below `fail` warns, and below
+`warn` clears: a warning is for
 a fuzzy case. The comparison is exact to nine decimals. Without a gate, one failing assertion fails the Test and the run; a warning
 alone fails neither, and an eval whose only findings are warnings gets `pass`. A `test.yaml` may set
 either threshold, from 0 to 1, with `warn` at most `fail`; each one left out takes its default,
@@ -256,12 +257,74 @@ assert:
     each: file
 ```
 
-A `select` picks the files a Test inspects: a file passes `glob` on its path, then `grep` and
-`decide` on its content, and a list inside one of them means any of its items. When the places a
-rule covers need different filters, `select` can be a list of selectors instead, each with its own
-`id` and filters. A file is inspected when at least one selector selects it, and once however many
-do. Each `id` is lowercase kebab-case and unique among the Test's selectors; nothing reads it yet.
-The single map, as in the example above, keeps working:
+An assertion can `count` instead of asking the model, for rules about size and wording: `lines`,
+`words`, `chars` and `mentions`, each with `min`, `max` or `exactly`, each bound a whole number
+from 0 to 9007199254740991. Every unit given must keep its bounds. A line, or the whole file with
+`each: file`, that breaks one fails the assertion, whatever the thresholds, with no model call; the
+`description` is for the reader. `mentions` counts the matches of a `word` or of a `pattern`, each
+one text or a list. An assertion with a `count` takes no `grep`, and `count.lines` needs
+`each: file`. It counts by these rules, which read no locale and no runtime segmentation:
+
+- A line ends at `\n`, `\r\n` or a lone `\r`, and a final line ending adds no line.
+- A word character is a letter, a mark, a decimal digit or connector punctuation such as `_`
+  (Unicode categories `L`, `M`, `Nd` and `Pc`), of any script; a number that is not a decimal digit,
+  such as `½`, `²` or `Ⅻ`, is not one.
+- A word is a run of word characters, joined across one apostrophe (`'` or `’`) between two word
+  characters or one `.` or `,` between two decimal digits; any other code point ends it, a colon or
+  a hyphen included, and a run in a script written without spaces is one word.
+- A char is a code point, except that these add none: a line ending (`\n` or `\r`), a mark (category
+  `M`, such as an accent or a variation selector), an emoji skin-tone modifier (U+1F3FB to U+1F3FF),
+  a tag character (U+E0001 to U+E007F), the byte order mark (U+FEFF), a zero-width joiner (U+200D),
+  the code point right after a zero-width joiner when a char comes before the joiner on its line,
+  and a regional indicator (U+1F1E6 to U+1F1FF) right after a regional indicator that began a char,
+  the two making one char (a flag).
+- A `word` matches where its code points, case-folded, equal the text's, with no word character
+  right before or after it, its spaces and other code points as written; matches never overlap, each
+  found from the left after the one before.
+- To case-fold a code point, map it to upper case, then that to lower case, with JavaScript's
+  locale-free `toUpperCase` and `toLowerCase`, a step that would give more than one code point
+  leaving it as it was; `İ` and `ı` fold only to themselves. So `É` matches `é`, `Σ` matches `σ` and
+  `ς`, `I` matches `i`, `ß` does not match `ss`, and `İ` and `ı` match only themselves.
+- A `pattern` is a regular expression in the dialect of `grep`, case-sensitive, matched as written.
+- Each item of a list is counted on its own and the counts are added, so text two items both match
+  counts once for each.
+
+Categories and case mappings come from the runtime's Unicode tables, so a code point assigned in a
+Unicode version newer than the runtime knows can count differently, and a char is not always what a
+reader sees as one, as in decomposed Hangul or an Indic conjunct.
+
+This covers Vale's `existence` (`max: 0`), `occurrence` (`min` and `max`), `repetition` (a
+backreference pattern such as `'\b(\w+)\s+\1\b'` with `max: 0`) and `conditional` (a `select`
+that keeps the files holding the first thing, then `mentions` of the second with `min: 1` and
+`each: file`):
+
+```yaml
+assert:
+  - id: readme-length
+    description: The README stays between 20 and 200 lines.
+    error: Keep the README between 20 and 200 lines; move detail into docs/.
+    each: file
+    count:
+      lines: { min: 20, max: 200 }
+  - id: readme-line-width
+    description: No README line is longer than 120 characters.
+    error: Wrap the line at 120 characters.
+    count:
+      chars: { max: 120 }
+  - id: few-todos
+    description: A file holds at most three TODO markers.
+    error: Resolve or ticket the TODOs; at most three per file.
+    each: file
+    count:
+      mentions: { word: TODO, max: 3 }
+```
+
+A `select` picks the files a Test inspects: a file passes `glob` on its path, then `grep`, `count`
+and `decide` on its content, and a list inside `glob`, `grep` or `decide` means any of its items.
+When the places a rule covers need different filters, `select` can be a list of selectors instead,
+each with its own `id` and filters. A file is inspected when at least one selector selects it, and
+once however many do. Each `id` is lowercase kebab-case and unique among the Test's selectors;
+nothing reads it yet. The single map, as in the example above, keeps working:
 
 ```yaml
 select:
@@ -271,15 +334,15 @@ select:
     glob: 'emails/**/*.md'
 ```
 
-`glob` and `grep` of every selector run first, so a selector without `decide` that keeps a file
-spares every `decide`. The `decide` of the other selectors then runs in list order until one keeps
-the file, and a `decide` several selectors share is asked once. Each criterion of a `decide` is its
-own model call, so a `decide` written as a list of three questions costs three. A file costs at most
-one model call per criterion of each distinct `decide` among the selectors whose `glob` and `grep`
-it passes.
+`glob`, `grep` and `count` of every selector run first, so a selector without `decide` that keeps a
+file spares every `decide`. The `decide` of the other selectors then runs in list order until one
+keeps the file, and a `decide` several selectors share is asked once. Each criterion of a `decide`
+is its own model call, so a `decide` written as a list of three questions costs three. A file costs
+at most one model call per criterion of each distinct `decide` among the selectors whose `glob`,
+`grep` and `count` it passes.
 
-`agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
-a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
+`agentests.config.yaml` names the `decision` model, which judges the `description` of each
+assertion without a `count` and a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
 never the key itself. It also sets the `ignore` globs. A model score of 0.5 or more selects a source
 for a `select` `decide`. Providers: OpenAI (`OPENAI_API_KEY`) or Jev by typesafe.ai
 (`TYPESAFE_AI_API_KEY`). The CLI loads `.env` without overriding variables already set; `run` and
