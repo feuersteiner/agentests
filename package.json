@@ -6,7 +6,7 @@
 	"packageManager": "bun@1.3.4",
 	"workspaces": [
 		"core",
-		"demo-video"
+		"video"
 	],
 	"scripts": {
 		"prepare": "lefthook install",

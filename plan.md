@@ -25,4 +25,4 @@ Files marked **(new)** do not exist yet. Paths are relative to the repo root. âœ
 - Step 1: keep the current decide engine and swap to judgy in step 2 (recommended), or do both together.
 - Step 3: keep the single-object `select` form for compatibility, or require the list.
 - Step 8: file-level or next-line scope for ignore markers.
-- Out of scope unless asked: `demo-video/src/lib/scenes/compile.svelte` still shows `decide`/`reason`.
+- Out of scope unless asked: `video/src/lib/scenes/compile.svelte` still shows `decide`/`reason`.
