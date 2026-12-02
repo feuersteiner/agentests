@@ -30,18 +30,51 @@ describe('validateTest', () => {
 		['missing', undefined],
 		['text', '1'],
 		['a fraction', 1.5],
-		['null', null]
+		['null', null],
+		['a newer version as text', '2'],
+		['a boolean', true],
+		['infinite', Infinity]
 	])('version is required as an integer (%s)', (_name, version) => {
 		expect(problemsOf({ ...validTest(), version })).toEqual([
 			'version: Required as an integer, e.g. `version: 1`'
 		]);
 	});
 
-	test('a version newer than supported says to upgrade agentests', () => {
-		expect(problemsOf({ ...validTest(), version: LATEST_VERSION + 1 })).toEqual([
-			`version: ${LATEST_VERSION + 1} is newer than this package supports (${LATEST_VERSION}); upgrade agentests`
+	test('the latest version is 1, the format the package on npm reads', () => {
+		expect(LATEST_VERSION).toBe(1);
+		expect(problemsOf({ ...validTest(), version: LATEST_VERSION })).toEqual([]);
+	});
+
+	test.each([LATEST_VERSION + 1, 99, 1e21])(
+		'a version newer than supported (%p) says to upgrade agentests',
+		(version) => {
+			expect(problemsOf({ ...validTest(), version })).toEqual([
+				`version: ${version} is newer than this package supports (${LATEST_VERSION}); upgrade agentests`
+			]);
+		}
+	);
+
+	test.each([0, -1, -2])('a version below 1 (%p) must be at least 1', (version) => {
+		expect(problemsOf({ ...validTest(), version })).toEqual([
+			'version: Must be at least 1, e.g. `version: 1`'
 		]);
 	});
+
+	test.each([
+		['missing', undefined, 'version: Required as an integer, e.g. `version: 1`'],
+		['below 1', 0, 'version: Must be at least 1, e.g. `version: 1`'],
+		[
+			'newer',
+			LATEST_VERSION + 1,
+			`version: ${LATEST_VERSION + 1} is newer than this package supports (${LATEST_VERSION}); upgrade agentests`
+		]
+	])(
+		'a version problem (%s) is reported alone, without the other problems',
+		(_name, version, line) => {
+			const value = { ...withAssertion({ decide: 'Is it fine?' }), owner: 'me', version };
+			expect(problemsOf(value)).toEqual([line]);
+		}
+	);
 
 	test.each([
 		['the root', { ...validTest(), owner: 'me' }, 'owner'],

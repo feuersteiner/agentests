@@ -7,9 +7,12 @@ import { OutcomeSchema } from '../eval/types.ts';
 import { GateSchema } from '../gate/types.ts';
 import type { AgentTestEvalDefinition } from '../eval/types.ts';
 
+/** The newest test.yaml format version this package validates, the one place it is written: the schema below takes it, and `validateTest` rejects any other before the schema runs. */
+export const LATEST_VERSION = 1;
+
 /** test.yaml at `version: 1`; `thresholds` and each of its fields take their defaults when missing, and the other optional fields, `assumes`, `gate`, and `select`, have no implicit defaults; `assumes` states what must stay true for the Test to be viable, carried as data that nothing judges. */
 export const AgentTestSchema = z.strictObject({
-	version: z.literal(1),
+	version: z.literal(LATEST_VERSION),
 	id: IdSchema,
 	title: TextSchema,
 	description: TextSchema,

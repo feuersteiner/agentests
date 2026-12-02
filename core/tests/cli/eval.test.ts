@@ -165,6 +165,19 @@ describe('agentests eval', () => {
 			message: '1 of 1 eval(s) invalid'
 		},
 		{
+			name: 'a test.yaml for a newer agentests',
+			files: {
+				...configFile(),
+				...testFolder(validTest(), MATCHING),
+				'.agents/tests/next/test.yaml': toYaml({ ...validTest({ id: 'next' }), version: 2 })
+			},
+			args: ['eval'],
+			env: KEYS,
+			message:
+				'1 of 2 test(s) invalid:\n.agents/tests/next/test.yaml\n' +
+				'  version: 2 is newer than this package supports (1); upgrade agentests\n'
+		},
+		{
 			name: 'a missing config',
 			files: testFolder(validTest(), MATCHING),
 			args: ['eval'],

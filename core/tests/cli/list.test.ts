@@ -98,3 +98,18 @@ describe('list with several selectors', () => {
 		});
 	});
 });
+
+describe('list with a test.yaml for a newer agentests', () => {
+	test('prints that Test as invalid, pointing at validate, the others as usual, and exits 0', async () => {
+		const files = {
+			...testFolder(validTest()),
+			'.agents/tests/next/test.yaml': toYaml({ ...validTest({ id: 'next' }), version: 2 })
+		};
+		await inTempDir(files, (dir) => {
+			const { exitCode, lines, stderr } = runCli(['list'], { cwd: dir });
+			expect(lines).toEqual([invalidLine('next'), 'no-todo  No TODO']);
+			expect(stderr).toBe('');
+			expect(exitCode).toBe(0);
+		});
+	});
+});

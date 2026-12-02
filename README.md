@@ -160,6 +160,11 @@ Run each command as `npx agentests <command>`; an `[id]` names one Test, without
 - `eval [id]`: runs each eval folder as its own repository and reports whether it matches.
 - `run [id]`: checks the whole repository, or only `--changed`, `--staged`, or `--base <ref>` files.
 
+Every `test.yaml` starts with `version: 1`, its format. A `test.yaml` with a newer `version` was
+written for a newer agentests: `validate`, `run` and `eval` stop on it with exit code `2` and
+`version: 2 is newer than this package supports (1); upgrade agentests`, and `list` marks the Test
+invalid.
+
 With `--report`, `run` and `eval` end with one more line, after everything else, such as
 `Report: 2 model call(s), 824 input token(s), 2 output token(s).`: the model calls the command made
 and the input and output tokens the provider reported for them, `not reported` when a call came
