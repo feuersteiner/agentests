@@ -685,7 +685,7 @@ describe('agentests run quotes', () => {
 		expect(quotes).toEqual([`"${'a'.repeat(119)}…"`, `"${'b'.repeat(120)}"`]);
 	});
 
-	test('the cut never splits a character a reader sees as one: an emoji sequence or an accented letter stays whole', async () => {
+	test('a joined emoji sequence or an accented letter as char 119 stays whole before the ellipsis, and a joined emoji as char 120 of 120 is printed whole', async () => {
 		const quotes = await quotesOf([
 			`${'a'.repeat(118)}${FAMILY}${'b'.repeat(5)}`,
 			`${'a'.repeat(118)}e${ACUTE}${'b'.repeat(5)}`,
