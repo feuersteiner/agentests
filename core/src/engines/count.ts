@@ -55,12 +55,16 @@ const isSilent = (code: number): boolean =>
 const width = (code: number): number => (code > 0xffff ? 2 : 1);
 
 /**
- * Calls `onChar` with the index of the first code unit of each char, in order, in one pass. Every
- * code point starts a char except: a line ending; a silent code point; a zero-width joiner; the code
- * point right after a joiner when a char comes before the joiner on its line; and a regional
- * indicator right after an unpaired regional indicator, which pairs with it into one char (a flag).
+ * Calls `onChar` with the index of the first code unit of each char, in order, in one pass, and
+ * stops at once when it returns true. Every code point starts a char except: a line ending; a
+ * silent code point; a zero-width joiner; the code point right after a joiner when a char comes
+ * before the joiner on its line; and a regional indicator right after an unpaired regional
+ * indicator, which pairs with it into one char (a flag).
  */
-const forEachChar = (input: string, onChar: (start: number) => void): void => {
+export const forEachChar = (
+	input: string,
+	onChar: (start: number) => boolean | undefined
+): void => {
 	let lineHasChar = false;
 	let joined = false;
 	let unpaired = false;
@@ -92,7 +96,7 @@ const forEachChar = (input: string, onChar: (start: number) => void): void => {
 		}
 		unpaired = regional;
 		lineHasChar = true;
-		onChar(start);
+		if (onChar(start) === true) return;
 	}
 };
 

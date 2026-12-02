@@ -122,12 +122,12 @@ Eval refund-terms
 
 ### 4. Commit
 
-An agent drafts a launch email, `emails/launch.md`, with the line `Guaranteed to double your
-conversions in 30 days.` On commit, the hook runs `npx agentests run --staged`, prints the finding,
-and exits 1. The commit stops:
+An agent drafts a launch email, `emails/launch.md`, whose third line reads `Guaranteed to double
+your conversions in 30 days.` On commit, the hook runs `npx agentests run --staged`, prints the
+finding with the line and its quote, and exits 1. The commit stops:
 
 ```text
-emails/launch.md  brand-voice/no-guarantees  Describe the typical result, or link the terms.
+emails/launch.md:3  brand-voice/no-guarantees  Describe the typical result, or link the terms.  "Guaranteed to double your conversions in 30 days."
 ```
 
 Replace the line with `Most teams see results within a month.` and the commit goes through. The
@@ -161,8 +161,18 @@ Run each command as `npx agentests <command>`; an `[id]` names one Test, without
 - `run [id]`: checks the whole repository, or only `--changed`, `--staged`, or `--base <ref>` files.
 
 A finding prints as `<path>  <test>/<assertion>  <error>`, and a warning as
-`<path>  <test>/<assertion>  Warning: <error>`. `eval` prints each eval that does not match or has
-warnings, ending the line with `, <n> warning(s)`. Exit codes: `0` clean or only warnings, `1` a
+`<path>  <test>/<assertion>  Warning: <error>`. An assertion judged line by line, the default,
+prints once for each line that fails or warns, as `<path>:<line>  <test>/<assertion>  <error>`
+followed by the line quoted: trimmed, cut to 120 chars, counted as `count` counts them, and to 480
+code points, so marks that add no char cannot make it long, with `…` as the last, and written as a
+JSON string with control characters escaped, so a finding always stays on
+one line. As with a count, a code point assigned in a Unicode version newer than the runtime knows
+can count differently, so the cut can fall elsewhere. A `count` adds each bound it broke after the
+error, with what it counted, such as `412 lines, max 200`, and joins several with `; `, in the
+order `lines`, `words`, `chars`, `mentions`, such as `412 lines, max 200; 9000 words, max 5000`.
+`eval`
+prints each eval that does not match or has warnings, ending the line with `, <n> warning(s)`,
+one per file and assertion. Exit codes: `0` clean or only warnings, `1` a
 failing Test or an eval mismatch, `2` a setup error such as a missing key, no Tests, or an
 invalid file.
 
@@ -231,7 +241,8 @@ Each assertion judges line by line or the whole file, set with `each`. The defau
 each line that is not blank on its own, without the lines around it: the `grep` runs on each line,
 and only the lines it matches go to the model, one call each. `each: file` sends the whole file
 instead, in one call. A file fails an assertion when one of its lines fails, warns when one warns,
-and gets one finding either way. `select` always sees the whole file. Model calls for one file and
+and gets one finding either way, which names each line that fails or warns, with its number and its
+text; a gate counts the finding once. `select` always sees the whole file. Model calls for one file and
 one assertion:
 
 | `each`          | With a `grep`                                   | Without a `grep`               |
@@ -370,7 +381,8 @@ const results = await new Agentests(loadConfig(), process.env).run({ kind: 'stag
 ```
 
 Each result is a Test, whether it failed, and its findings, each with its `outcome`, `fail` or
-`warn`, as the gate settles it; the types are under `agentests/types`. The library never reads
+`warn`, as the gate settles it, its `lines`, each with its `line` number, its `quote` as the file
+holds it, and its own `outcome`, and a `count`'s `detail`; the types are under `agentests/types`. The library never reads
 `.env` or `process.env` itself: pass the environment in.
 
 ## Repository structure

@@ -220,6 +220,24 @@ describe('agentests eval with each', () => {
 			})
 		);
 	});
+
+	test('judging line by line, a file with two warning lines counts as one warning, and no line number or quote is printed', async () => {
+		const byLine = validTest({ assert: [{ ...validTest().assert[0]!, each: 'line' }] });
+		const evals = {
+			borderline: { expect: 'pass' as const, files: { 'src/a.ts': '// TODO a\n// TODO b\n' } }
+		};
+		await inDecisionServer(0.5, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(byLine, evals) }, (dir) => {
+				const result = runCli(['eval'], { cwd: dir, env: KEYS });
+				expect(result.exitCode).toBe(0);
+				expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
+					'no-todo/borderline  expected pass, got pass, 1 warning(s)'
+				]);
+				expect(result.stdout).not.toContain('// TODO');
+				expect(result.lines.at(-1)).toBe('1 of 1 eval(s) match.');
+			})
+		);
+	});
 });
 
 describe('agentests eval with a gate', () => {

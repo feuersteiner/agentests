@@ -1,9 +1,10 @@
 import { command, type Command, type Handler } from 'clinguini';
 import { Agentests } from '../../src/index.ts';
-import type { AgentTestResult } from '../../src/assert/types.ts';
+import type { AgentTestFindingOutcome, AgentTestResult } from '../../src/assert/types.ts';
 import { loadConfig } from '../../src/loader/index.ts';
 import type { AgentTestScope } from '../../src/scope/types.ts';
 import { message } from '../helpers/error.ts';
+import { toQuote } from '../helpers/quote.ts';
 
 type Flags = Parameters<Handler>[0]['flags'];
 
@@ -17,13 +18,43 @@ const toScope = ({ changed, staged, base }: Flags): AgentTestScope => {
 	return { kind: 'all' };
 };
 
-/** One `<path>  <test>/<assertion>  <error>` line per finding, in result order; a warning's error starts with `Warning: `. */
+/** What one printed finding says besides its path, Test, and assertion: a finding, or one of its lines. */
+interface Printed {
+	outcome: AgentTestFindingOutcome;
+	detail?: string;
+	line?: number;
+	quote?: string;
+}
+
+/** One printed finding: `<path>[:<line>]  <test>/<assertion>  [Warning: ]<error>[  <detail>][  <quote>]`. */
+const toLine = (
+	path: string,
+	name: string,
+	error: string,
+	{ outcome, detail, line, quote }: Printed
+): string =>
+	[
+		line === undefined ? path : `${path}:${line}`,
+		name,
+		`${outcome === 'warn' ? 'Warning: ' : ''}${error}`,
+		...(detail === undefined ? [] : [detail]),
+		...(quote === undefined ? [] : [toQuote(quote)])
+	].join('  ');
+
+/**
+ * The printed findings, in result order: one line per line a finding names, with `each: line`, as
+ * `<path>:<line>  <test>/<assertion>  <error>` and the line quoted; else one line for the finding,
+ * as `<path>  <test>/<assertion>  <error>`. A warning's error starts with `Warning: `, and the
+ * bounds a `count` breaks follow the error.
+ */
 const toLines = (results: AgentTestResult[]): string[] =>
 	results.flatMap(({ test, findings }) =>
-		findings.map(
-			({ source, assertion, outcome }) =>
-				`${source.path}  ${test.id}/${assertion.id}  ${outcome === 'warn' ? 'Warning: ' : ''}${assertion.error}`
-		)
+		findings.flatMap((finding) => {
+			const { source, assertion } = finding;
+			const name = `${test.id}/${assertion.id}`;
+			if (!finding.lines.length) return [toLine(source.path, name, assertion.error, finding)];
+			return finding.lines.map((line) => toLine(source.path, name, assertion.error, line));
+		})
 	);
 
 export const runCommand: Command = command({

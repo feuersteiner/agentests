@@ -32,15 +32,33 @@ const toOutcome = (
 	return undefined;
 };
 
+/** One input an assertion judges: its text and, for a line, its number from 1. */
+interface Input {
+	text: string;
+	line?: number;
+}
+
+/** One input's outcome and, from a `count`, each bound it breaks, joined by `; `. */
+interface Verdict {
+	outcome: AgentTestFindingOutcome;
+	detail?: string;
+}
+
+/** A source's outcome on an assertion and what its finding carries besides. */
+type Judgment = Omit<AgentTestFinding, 'source' | 'assertion'>;
+
 /**
  * What an assertion judges in a source, each input on its own: with `each: file`, the whole
  * content, once; with `each: line`, each line holding a non-whitespace character, without its line
- * ending, so blank and whitespace-only lines and an empty source give no input and clear.
+ * ending, with its number among all the lines, blank ones counted, so blank and whitespace-only
+ * lines and an empty source give no input and clear.
  */
-const toInputs = (source: Source, { each }: AgentTestAssertion): string[] =>
+const toInputs = (source: Source, { each }: AgentTestAssertion): Input[] =>
 	each === 'file'
-		? [source.open()]
-		: toLines(source.open()).filter((line) => line.trim().length > 0);
+		? [{ text: source.open() }]
+		: toLines(source.open()).flatMap((text, index) =>
+				text.trim().length > 0 ? [{ text, line: index + 1 }] : []
+			);
 
 /** Judges the sources a Test inspects. */
 export class AssertOrchestrator {
@@ -50,7 +68,7 @@ export class AssertOrchestrator {
 		this.count = new CountOrchestrator(engines);
 	}
 
-	/** One finding for every source and assertion of the Test's assert that fails or warns under the Test's thresholds, ordered by source, then assertion. */
+	/** One finding for every source and assertion of the Test's assert that fails or warns under the Test's thresholds, with the lines that do so under `each: line` and the bounds a `count` breaks, ordered by source, then assertion. */
 	public readonly run = async (
 		assert: AgentTestAssert,
 		thresholds: AgentTestThresholds,
@@ -58,12 +76,12 @@ export class AssertOrchestrator {
 	): Promise<AgentTestFinding[]> => {
 		console.log(`Asserting ${sources.length} source(s) against ${assert.length} assertion(s)`);
 		const pairs = sources.flatMap((source) => assert.map((assertion) => ({ source, assertion })));
-		const outcomes = await Promise.all(
+		const judgments = await Promise.all(
 			pairs.map(({ source, assertion }) => this.judge(source, assertion, thresholds))
 		);
-		const findings = pairs.flatMap(({ source, assertion }, index) => {
-			const outcome = outcomes[index];
-			return outcome ? [{ source, assertion, outcome }] : [];
+		const findings = pairs.flatMap(({ source, assertion }, index): AgentTestFinding[] => {
+			const judgment = judgments[index];
+			return judgment ? [{ source, assertion, ...judgment }] : [];
 		});
 		const failed = new Set(
 			findings.filter(({ outcome }) => outcome === 'fail').map(({ source }) => source)
@@ -78,18 +96,22 @@ export class AssertOrchestrator {
 	};
 
 	/**
-	 * The source's outcome on the assertion: the worst outcome among the inputs it judges, so one
-	 * failing input fails the source and, failing none, one warning input warns it. Every input
-	 * starts at once. A failure or warning is logged.
+	 * The source's judgment on the assertion, or undefined when it clears: the worst outcome among
+	 * the inputs it judges, so one failing input fails the source and, failing none, one warning
+	 * input warns it; with `each: line`, each line that fails or warns, with its own outcome and
+	 * detail; with `each: file`, the detail of its one input. Every input starts at once. A failure
+	 * or warning is logged.
 	 */
 	private readonly judge = async (
 		source: Source,
 		assertion: AgentTestAssertion,
 		thresholds: AgentTestThresholds
-	): Promise<AgentTestFindingOutcome | undefined> => {
-		const outcomes = await Promise.all(
-			toInputs(source, assertion).map((input) => this.judgeInput(input, assertion, thresholds))
+	): Promise<Judgment | undefined> => {
+		const inputs = toInputs(source, assertion);
+		const verdicts = await Promise.all(
+			inputs.map(({ text }) => this.judgeInput(text, assertion, thresholds))
 		);
+		const outcomes = verdicts.map((verdict) => verdict?.outcome);
 		const outcome = outcomes.includes('fail')
 			? 'fail'
 			: outcomes.includes('warn')
@@ -97,24 +119,33 @@ export class AssertOrchestrator {
 				: undefined;
 		if (outcome === 'fail') console.log(`${source.path} has failed ${assertion.id}`);
 		if (outcome === 'warn') console.log(`${source.path} has warned on ${assertion.id}`);
-		return outcome;
+		if (outcome === undefined) return undefined;
+		const lines = inputs.flatMap(({ text, line }, index) => {
+			const verdict = verdicts[index];
+			return verdict && line !== undefined ? [{ line, quote: text, ...verdict }] : [];
+		});
+		const detail = assertion.each === 'file' ? verdicts[0]?.detail : undefined;
+		return { outcome, lines, ...(detail === undefined ? {} : { detail }) };
 	};
 
 	/**
-	 * One input's outcome: with a `count`, the count alone, which fails an input breaking a bound and
-	 * clears one keeping them all, whatever the thresholds, with no model call; else grep first, then
-	 * the decide score on the description, through its failure score; an input grep clears never
-	 * reaches the model.
+	 * One input's verdict, or undefined when it clears: with a `count`, the count alone, which fails
+	 * an input breaking a bound, with each bound it breaks as the detail, and clears one keeping them
+	 * all, whatever the thresholds, with no model call; else grep first, then the decide score on the
+	 * description, through its failure score; an input grep clears never reaches the model.
 	 */
 	private readonly judgeInput = async (
 		input: string,
 		assertion: AgentTestAssertion,
 		thresholds: AgentTestThresholds
-	): Promise<AgentTestFindingOutcome | undefined> => {
-		if (assertion.count !== undefined)
-			return (await this.count.run(assertion.count, input)) ? undefined : 'fail';
+	): Promise<Verdict | undefined> => {
+		if (assertion.count !== undefined) {
+			const breaches = await this.count.breaks(assertion.count, input);
+			return breaches.length ? { outcome: 'fail', detail: breaches.join('; ') } : undefined;
+		}
 		if (!(await this.failsGrep(input, assertion))) return undefined;
-		return toOutcome(await this.decideScore(input, assertion), thresholds);
+		const outcome = toOutcome(await this.decideScore(input, assertion), thresholds);
+		return outcome && { outcome };
 	};
 
 	/** Fails when the assertion has no grep or the input matches it at least once. */

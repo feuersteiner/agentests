@@ -305,9 +305,18 @@ describe('agentests run with a gate', () => {
 });
 
 describe('agentests run with each', () => {
-	test.each<['line' | 'file']>([['line'], ['file']])(
-		'with each: %s, a source with two failing lines prints one finding line and exits 1',
-		async (each) => {
+	test.each<['line' | 'file', string[]]>([
+		[
+			'line',
+			[
+				'src/a.ts:1  no-todo/todo-free  Remove the TODO.  "// TODO: a"',
+				'src/a.ts:3  no-todo/todo-free  Remove the TODO.  "// TODO: b"'
+			]
+		],
+		['file', [todoLine('src/a.ts')]]
+	])(
+		'with each: %s, a source with two failing lines exits 1, printing each line with its number and quote by line, and one line for the file by file',
+		async (each, printed) => {
 			const judged = validTest({ assert: [{ ...noTodo.assert[0]!, each }] });
 			await inDecisionServer(0, async (url) => {
 				const files = {
@@ -318,11 +327,58 @@ describe('agentests run with each', () => {
 				await inTempRepo(files, (dir) => {
 					const result = runCli(['run'], { cwd: dir, env });
 					expect(result.exitCode).toBe(1);
-					expect(findingLines(result.lines)).toEqual([todoLine('src/a.ts')]);
+					expect(findingLines(result.lines)).toEqual(printed);
 				});
 			});
 		}
 	);
+
+	test('with each: line, every line that only warns prints with Warning: before the error, and the run exits 0', async () => {
+		const judged = validTest({ assert: [{ ...noTodo.assert[0]!, each: 'line' }] });
+		await inDecisionServer(0.5, async (url) => {
+			const files = {
+				...configFile({ decision: { ...validConfig().decision, url } }),
+				...testFolder(judged),
+				'src/a.ts': '// TODO: a\r\n\r\n// TODO: b\r\n'
+			};
+			await inTempRepo(files, (dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(0);
+				expect(findingLines(result.lines)).toEqual([
+					'src/a.ts:1  no-todo/todo-free  Warning: Remove the TODO.  "// TODO: a"',
+					'src/a.ts:3  no-todo/todo-free  Warning: Remove the TODO.  "// TODO: b"'
+				]);
+			});
+		});
+	});
+
+	test('with each: line and a gate, the lines of a source the gate passes print as warnings, and those of a source it fails as failures', async () => {
+		const gated = validTest({
+			id: 'gated',
+			gate: [{ fail: ['todo-free', 'fixme-free'] }],
+			assert: [
+				{ ...noTodo.assert[0]!, each: 'line' },
+				{ ...noFixme.assert[0]!, each: 'line' }
+			]
+		});
+		await inDecisionServer(0, async (url) => {
+			const files = {
+				...configFile({ decision: { ...validConfig().decision, url } }),
+				...testFolder(gated),
+				'src/a.ts': '// TODO\n',
+				'src/b.ts': '// TODO\n// FIXME\n'
+			};
+			await inTempRepo(files, (dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(findingLines(result.lines)).toEqual([
+					'src/a.ts:1  gated/todo-free  Warning: Remove the TODO.  "// TODO"',
+					'src/b.ts:1  gated/todo-free  Remove the TODO.  "// TODO"',
+					'src/b.ts:2  gated/fixme-free  Remove the FIXME.  "// FIXME"'
+				]);
+			});
+		});
+	});
 
 	test('with each: line, a source whose grep matches no line exits 0 without a model call', async () => {
 		const judged = validTest({ assert: [{ ...noTodo.assert[0]!, each: 'line' }] });
@@ -407,15 +463,41 @@ describe('agentests run with count', () => {
 	/** The config, its decision model unreachable, and the Test. */
 	const files = { ...configFile(), ...testFolder(short) };
 
-	test('exits 1 with a finding line for a source breaking the count, without reaching the unreachable model', async () => {
+	test('exits 1 with a finding line, ending with what was counted and the bound, for a source breaking the count, without reaching the unreachable model', async () => {
 		const sources = { 'docs/ok.md': 'one\ntwo\n', 'docs/long.md': 'one\ntwo\nthree\n' };
 		await inTempRepo({ ...files, ...sources }, (dir) => {
 			const result = runCli(['run'], { cwd: dir, env });
 			expect(result.exitCode).toBe(1);
 			expect(findingLines(result.lines)).toEqual([
-				'docs/long.md  short-docs/two-lines  Split the doc.'
+				'docs/long.md  short-docs/two-lines  Split the doc.  3 lines, max 2'
 			]);
 			expect(result.stderr).toBe('');
+		});
+	});
+
+	test('by line, exits 1 with a finding line for each line breaking the count, its number, what was counted, and its quote', async () => {
+		const byLine = validTest({
+			id: 'short-lines',
+			title: 'Short lines',
+			select: { glob: 'docs/**' },
+			assert: [
+				{
+					id: 'five-chars',
+					description: 'A line holds at most five characters.',
+					error: 'Shorten the line.',
+					each: 'line',
+					count: { chars: { max: 5 } }
+				}
+			]
+		});
+		const sources = { 'docs/a.md': 'short\r\nmuch too long\r\n\r\nok\r\nlonger still\r\n' };
+		await inTempRepo({ ...configFile(), ...testFolder(byLine), ...sources }, (dir) => {
+			const result = runCli(['run'], { cwd: dir, env });
+			expect(result.exitCode).toBe(1);
+			expect(findingLines(result.lines)).toEqual([
+				'docs/a.md:2  short-lines/five-chars  Shorten the line.  13 chars, max 5  "much too long"',
+				'docs/a.md:5  short-lines/five-chars  Shorten the line.  12 chars, max 5  "longer still"'
+			]);
 		});
 	});
 
@@ -456,7 +538,9 @@ describe('agentests run with count', () => {
 		);
 		expect(result).toEqual({
 			exitCode: 1,
-			findings: ['docs/colon.md  counted/bounded  Fix it.'],
+			findings: [
+				'docs/colon.md:1  counted/bounded  Fix it.  4 words, max 3  "Set key:value pairs"'
+			],
 			stderr: ''
 		});
 	});
@@ -466,7 +550,7 @@ describe('agentests run with count', () => {
 		const result = await runCounting(count, { 'docs/a.md': 'foo bar\n', 'docs/b.md': 'bar\n' });
 		expect(result).toEqual({
 			exitCode: 1,
-			findings: ['docs/a.md  counted/bounded  Fix it.'],
+			findings: ['docs/a.md:1  counted/bounded  Fix it.  2 mentions, max 1  "foo bar"'],
 			stderr: ''
 		});
 	});
@@ -479,7 +563,9 @@ describe('agentests run with count', () => {
 		});
 		expect(result).toEqual({
 			exitCode: 1,
-			findings: ['docs/twice.md  counted/bounded  Fix it.'],
+			findings: [
+				'docs/twice.md:1  counted/bounded  Fix it.  1 mention, max 0  "This is is a test."'
+			],
 			stderr: ''
 		});
 	});
@@ -493,8 +579,8 @@ describe('agentests run with count', () => {
 		);
 		expect(result.exitCode).toBe(1);
 		expect(result.findings.sort()).toEqual([
-			'docs/case.md  counted/bounded  Fix it.',
-			'docs/dotted.md  counted/bounded  Fix it.'
+			'docs/case.md:1  counted/bounded  Fix it.  1 mention, max 0  "Sum"',
+			'docs/dotted.md:1  counted/bounded  Fix it.  1 mention, max 0  "I"'
 		]);
 	});
 });
@@ -530,5 +616,85 @@ describe('agentests run with an ignore marker', () => {
 				]);
 			});
 		});
+	});
+});
+
+describe('agentests run quotes', () => {
+	/** One character by its code point, so the file holds no escape a tool could rewrite. */
+	const char = (code: number): string => String.fromCodePoint(code);
+
+	/** The JSON escape of one UTF-16 code unit, as the printed quote writes it. */
+	const escape = (code: number): string => `${'\\'}u${code.toString(16).padStart(4, '0')}`;
+
+	const ESC = 0x1b;
+	const NUL = 0x00;
+	const DEL = 0x7f;
+	const CSI = 0x9b;
+	const RLO = 0x202e;
+	const LS = 0x2028;
+	const FAMILY = [0x1f469, 0x200d, 0x1f469, 0x200d, 0x1f467].map(char).join('');
+	const ACUTE = char(0x301);
+
+	/** Every line holding at least one character fails, so every line is quoted, with no model call. */
+	const quoting = validTest({
+		id: 'quotes',
+		title: 'Quotes',
+		select: { glob: 'docs/**' },
+		assert: [
+			{
+				id: 'empty',
+				description: 'No line holds a character.',
+				error: 'Empty the line.',
+				each: 'line',
+				count: { chars: { max: 0 } }
+			}
+		]
+	});
+
+	/** The printed quotes of one file of lines, in order: what follows the detail on each finding line. */
+	const quotesOf = async (lines: string[]): Promise<string[]> =>
+		inTempRepo(
+			{ ...configFile(), ...testFolder(quoting), 'docs/a.md': `${lines.join('\r\n')}\r\n` },
+			(dir) => {
+				const result = runCli(['run'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				const printed = findingLines(result.lines);
+				expect(printed).toHaveLength(lines.length);
+				return printed.map((line) => line.slice(line.indexOf(', max 0  ') + ', max 0  '.length));
+			}
+		);
+
+	test('a quote is the line trimmed, as a JSON string, its quotes and backslashes escaped', async () => {
+		const quotes = await quotesOf(['\t  say "hi" \\ there  ']);
+		expect(quotes).toEqual(['"say \\"hi\\" \\\\ there"']);
+		expect(quotes.map((quote) => JSON.parse(quote))).toEqual(['say "hi" \\ there']);
+	});
+
+	test('a control character, an ANSI escape, DEL, a C1 control, a bidirectional override and a line separator are escaped, so the line stays one line and moves no cursor', async () => {
+		const line = `${char(ESC)}[31mred${char(ESC)}[0m ${char(NUL)}${char(DEL)}${char(CSI)}2J${char(RLO)}txt${char(LS)}end`;
+		const [quote] = await quotesOf([line]);
+		expect(quote).toBe(
+			`"${escape(ESC)}[31mred${escape(ESC)}[0m ${escape(NUL)}${escape(DEL)}${escape(CSI)}2J${escape(RLO)}txt${escape(LS)}end"`
+		);
+		expect(JSON.parse(quote!)).toBe(line);
+		expect(quote).not.toMatch(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u);
+	});
+
+	test('a line of more than 120 characters is cut to 119 and an ellipsis; one of exactly 120 is printed whole', async () => {
+		const quotes = await quotesOf(['a'.repeat(300), 'b'.repeat(120)]);
+		expect(quotes).toEqual([`"${'a'.repeat(119)}…"`, `"${'b'.repeat(120)}"`]);
+	});
+
+	test('a joined emoji sequence or an accented letter as char 119 stays whole before the ellipsis, and a joined emoji as char 120 of 120 is printed whole', async () => {
+		const quotes = await quotesOf([
+			`${'a'.repeat(118)}${FAMILY}${'b'.repeat(5)}`,
+			`${'a'.repeat(118)}e${ACUTE}${'b'.repeat(5)}`,
+			`${'a'.repeat(119)}${FAMILY}`
+		]);
+		expect(quotes.map((quote) => JSON.parse(quote))).toEqual([
+			`${'a'.repeat(118)}${FAMILY}…`,
+			`${'a'.repeat(118)}e${ACUTE}…`,
+			`${'a'.repeat(119)}${FAMILY}`
+		]);
 	});
 });

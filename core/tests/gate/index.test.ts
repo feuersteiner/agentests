@@ -13,7 +13,8 @@ const toFindings = (source: Source, outcomes: Outcomes): AgentTestFinding[] =>
 	Object.entries(outcomes).map(([id, outcome]) => ({
 		source,
 		assertion: { id, description: `The text passes ${id}.`, error: `Fix ${id}.`, each: 'file' },
-		outcome
+		outcome,
+		lines: []
 	}));
 
 const first = new InMemorySource('emails/a.md', 'a');
@@ -242,5 +243,76 @@ describe('GateOrchestrator.run', () => {
 	test('no findings never fail the Test, with or without a gate', () => {
 		expect(new GateOrchestrator().run(undefined, [])).toEqual({ failed: false, findings: [] });
 		expect(new GateOrchestrator().run(NO_SPAM, [])).toEqual({ failed: false, findings: [] });
+	});
+});
+
+describe('GateOrchestrator.run with the lines of a finding', () => {
+	/** The findings of one source with the given outcomes, each naming lines with the given outcomes, as `each: line` gives them. */
+	const toLineFindings = (
+		source: Source,
+		lines: Record<string, AgentTestFindingOutcome[]>
+	): AgentTestFinding[] =>
+		toFindings(
+			source,
+			Object.fromEntries(
+				Object.entries(lines).map(([id, outcomes]) => [
+					id,
+					outcomes.includes('fail') ? 'fail' : 'warn'
+				])
+			)
+		).map((finding) => ({
+			...finding,
+			lines: (lines[finding.assertion.id] ?? []).map((outcome, index) => ({
+				line: index + 1,
+				quote: `line ${index + 1}`,
+				outcome
+			}))
+		}));
+
+	/** Each line of each finding as its assertion id, line number, and outcome. */
+	const toLineTriples = (findings: AgentTestFinding[]): string[] =>
+		findings.flatMap(({ assertion, lines }) =>
+			lines.map(({ line, outcome }) => `${assertion.id}:${line} ${outcome}`)
+		);
+
+	test.each<[string, AgentTestGate | undefined, Record<string, AgentTestFindingOutcome[]>]>([
+		['no gate, a failing line', undefined, { a: ['warn', 'fail'] }],
+		['no gate, warning lines alone', undefined, { a: ['warn', 'warn'] }],
+		['a gate met', [{ fail: ['a', 'b'] }], { a: ['fail'], b: ['fail', 'warn'] }],
+		['a gate not met', [{ fail: ['a', 'b'] }], { a: ['fail', 'fail'], b: ['warn'] }],
+		['a count gate met by warnings', [{ count: { warn: 2 } }], { a: ['warn'], b: ['warn'] }]
+	])(
+		'the lines of a finding never change the verdict, which is the one its outcomes give: %s',
+		(_, gate, lines) => {
+			const withLines = toLineFindings(first, lines);
+			const without = withLines.map((finding) => ({ ...finding, lines: [] }));
+			const gated = new GateOrchestrator();
+			expect(gated.run(gate, withLines).failed).toBe(gated.run(gate, without).failed);
+			expect(toTriples(gated.run(gate, withLines).findings)).toEqual(
+				toTriples(gated.run(gate, without).findings)
+			);
+		}
+	);
+
+	test('on a source the gate passes, every line of a failing finding becomes a warning', () => {
+		const findings = toLineFindings(first, { a: ['fail', 'warn'], b: ['warn'] });
+		const result = new GateOrchestrator().run([{ fail: ['a', 'b'] }], findings);
+		expect(result.failed).toBe(false);
+		expect(toLineTriples(result.findings)).toEqual(['a:1 warn', 'a:2 warn', 'b:1 warn']);
+	});
+
+	test('on a source the gate fails with warnings alone, every line becomes a failure', () => {
+		const findings = toLineFindings(first, { a: ['warn', 'warn'], b: ['warn'] });
+		const result = new GateOrchestrator().run([{ warn: ['a', 'b'] }], findings);
+		expect(result.failed).toBe(true);
+		expect(toLineTriples(result.findings)).toEqual(['a:1 fail', 'a:2 fail', 'b:1 fail']);
+	});
+
+	test('where the outcomes stand, each line keeps its own: a warning line under a failing finding stays a warning', () => {
+		const findings = toLineFindings(first, { a: ['warn', 'fail'] });
+		const result = new GateOrchestrator().run(undefined, findings);
+		expect(result.failed).toBe(true);
+		expect(result.findings).toEqual(findings);
+		expect(toLineTriples(result.findings)).toEqual(['a:1 warn', 'a:2 fail']);
 	});
 });
