@@ -6,7 +6,14 @@ import type { AgentTestCount } from '../../src/count/types.ts';
 import type { AgentTestDefinition } from '../../src/loader/types.ts';
 import { runCli } from '../helpers/cli.ts';
 import { inDecisionServer } from '../helpers/decisions.ts';
-import { configFile, ENV, testFolder, validConfig, validTest } from '../helpers/fixtures.ts';
+import {
+	configFile,
+	ENV,
+	testFolder,
+	toYaml,
+	validConfig,
+	validTest
+} from '../helpers/fixtures.ts';
 import { commitAll, git, inTempRepo } from '../helpers/git.ts';
 import { inTempDir, writeFiles } from '../helpers/temp.ts';
 
@@ -836,6 +843,36 @@ describe('agentests run --report', () => {
 			expect(result.exitCode).toBe(0);
 			expect(result.stdout).toContain('--report');
 			expect(result.stdout).toContain('Print the model calls and tokens used.');
+		});
+	});
+});
+
+describe('agentests run with a test.yaml for a newer agentests', () => {
+	/** A third Test, `next`, written for format version 2. */
+	const next = {
+		'.agents/tests/next/test.yaml': toYaml({ ...validTest({ id: 'next' }), version: 2 })
+	};
+
+	test('exits 2 before any Test runs, naming the file and saying to upgrade agentests', async () => {
+		await inTempRepo({ ...setup, ...next, 'src/a.ts': '// TODO\n' }, (dir) => {
+			const result = runCli(['run'], { cwd: dir, env });
+			expect(result.stderr).toBe(
+				'Error: 1 of 3 test(s) invalid:\n.agents/tests/next/test.yaml\n' +
+					'  version: 2 is newer than this package supports (1); upgrade agentests\n'
+			);
+			expect(findingLines(result.lines)).toEqual([]);
+			expect(result.exitCode).toBe(2);
+		});
+	});
+
+	test('run <id> of another Test runs it as usual', async () => {
+		await withFailingModel(async (base) => {
+			await inTempRepo({ ...base, ...next, 'src/a.ts': '// TODO\n' }, (dir) => {
+				const result = runCli(['run', 'no-todo'], { cwd: dir, env });
+				expect(findingLines(result.lines)).toEqual([todoLine('src/a.ts')]);
+				expect(result.stderr).toBe('');
+				expect(result.exitCode).toBe(1);
+			});
 		});
 	});
 });

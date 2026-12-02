@@ -391,3 +391,63 @@ describe('validate with count', () => {
 		});
 	});
 });
+
+/** The folder of a Test `next` whose test.yaml holds the `version` given, without one when undefined. */
+const versioned = (version: unknown): Record<string, string> => ({
+	'.agents/tests/next/test.yaml': toYaml({ ...validTest({ id: 'next', title: 'Next' }), version })
+});
+
+describe('validate a test.yaml version', () => {
+	test.each([
+		['newer', 2, 'version: 2 is newer than this package supports (1); upgrade agentests'],
+		['far newer', 99, 'version: 99 is newer than this package supports (1); upgrade agentests'],
+		['zero', 0, 'version: Must be at least 1, e.g. `version: 1`'],
+		['negative', -1, 'version: Must be at least 1, e.g. `version: 1`'],
+		['missing', undefined, 'version: Required as an integer, e.g. `version: 1`'],
+		['fractional', 1.5, 'version: Required as an integer, e.g. `version: 1`'],
+		['text', '1', 'version: Required as an integer, e.g. `version: 1`'],
+		['null', null, 'version: Required as an integer, e.g. `version: 1`']
+	])(
+		'a %s version exits 2 with that one problem, the other Tests valid',
+		async (_name, version, problem) => {
+			await inTempDir({ ...configFile(), ...twoTests, ...versioned(version) }, (dir) => {
+				const { exitCode, lines, stderr } = runCli(['validate'], { cwd: dir });
+				expect(stderr).toBe(
+					`Error: 1 of 3 test(s) invalid:\n.agents/tests/next/test.yaml\n  ${problem}\n`
+				);
+				expect(lines).toEqual([]);
+				expect(exitCode).toBe(2);
+			});
+		}
+	);
+
+	test('a newer version is reported alone, its other problems and its evals left unread', async () => {
+		const files = {
+			...configFile(),
+			'.agents/tests/next/test.yaml': toYaml({
+				...validTest({ id: 'next', title: 'Next' }),
+				version: 2,
+				gate: [{ fail: 'unknown' }],
+				owner: 'me'
+			}),
+			'.agents/tests/next/evals/odd/eval.yaml': 'expect: maybe\n'
+		};
+		await inTempDir(files, (dir) => {
+			const { exitCode, stderr } = runCli(['validate'], { cwd: dir });
+			expect(stderr).toBe(
+				'Error: 1 of 1 test(s) invalid:\n.agents/tests/next/test.yaml\n' +
+					'  version: 2 is newer than this package supports (1); upgrade agentests\n'
+			);
+			expect(exitCode).toBe(2);
+		});
+	});
+
+	test('version 1, the format the package on npm reads, validates', async () => {
+		await inTempDir({ ...configFile(), ...versioned(1) }, (dir) => {
+			const { exitCode, lines, stderr } = runCli(['validate'], { cwd: dir });
+			expect(lines).toEqual(['Config and 1 test(s) valid.']);
+			expect(stderr).toBe('');
+			expect(exitCode).toBe(0);
+		});
+	});
+});

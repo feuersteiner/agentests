@@ -134,6 +134,20 @@ describe('parseTest', () => {
 		expect(() => parseTest(FULL.replace('version: 1', 'version: 2'))).toThrow('upgrade agentests');
 	});
 
+	test.each([
+		['0', 'version: Must be at least 1, e.g. `version: 1`'],
+		['-1', 'version: Must be at least 1, e.g. `version: 1`'],
+		["'1'", 'version: Required as an integer, e.g. `version: 1`'],
+		['1.5', 'version: Required as an integer, e.g. `version: 1`'],
+		['null', 'version: Required as an integer, e.g. `version: 1`']
+	])('version: %s in the text is rejected alone', (written, problem) => {
+		expect(problemsOf(FULL.replace('version: 1', `version: ${written}`))).toEqual([problem]);
+	});
+
+	test('version: 1.0 in the text is the number 1 and is accepted', () => {
+		expect(problemsOf(FULL.replace('version: 1', 'version: 1.0'))).toEqual([]);
+	});
+
 	test('problems in the text are all reported, one per line, as path: message', () => {
 		const text = FULL.replace('id: no-todo\ntitle', 'id: No_Todo\ntitle').replace(
 			'description: Source files hold no TODO comments.',

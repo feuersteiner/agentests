@@ -1,20 +1,19 @@
 import type { z } from 'zod';
-import { AgentTestSchema } from '../types.ts';
+import { AgentTestSchema, LATEST_VERSION } from '../types.ts';
 import type { AgentTestDefinition } from '../types.ts';
 import type { AgentTestGateCondition } from '../../gate/types.ts';
 import type { AgentTestSelectFilters } from '../../select/types.ts';
 import { describeIssues } from '../helpers/issues.ts';
 import { globProblems, patterns } from '../helpers/patterns.ts';
 
-/** The newest test.yaml format version this package validates. */
-export const LATEST_VERSION = 1;
-
-/** Validate a parsed value as the latest Test shape, or throw `path: message` lines: the version problem alone; else every schema problem; else, once the schema passes, every rule problem. */
+/** Validate a parsed value as the latest Test shape, or throw `path: message` lines: the version problem alone, for a `version` that is not an integer, is below 1, the first format, or is newer than `LATEST_VERSION`, which says to upgrade agentests; else every schema problem; else, once the schema passes, every rule problem. */
 export const validateTest = (value: unknown): AgentTestDefinition => {
 	const version =
 		typeof value === 'object' && value !== null && 'version' in value ? value.version : undefined;
 	if (typeof version !== 'number' || !Number.isInteger(version))
 		throw new Error(`version: Required as an integer, e.g. \`version: ${LATEST_VERSION}\``);
+	if (version < 1)
+		throw new Error(`version: Must be at least 1, e.g. \`version: ${LATEST_VERSION}\``);
 	if (version > LATEST_VERSION)
 		throw new Error(
 			`version: ${version} is newer than this package supports (${LATEST_VERSION}); upgrade agentests`
