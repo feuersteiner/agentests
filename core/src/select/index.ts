@@ -6,6 +6,27 @@ import type { AgentTestSelect, AgentTestSelectFilters } from './types.ts';
 /** The decide score a source needs to be selected. */
 const THRESHOLD = 0.5;
 
+/** A Test's ignore marker: its text, and the pattern that finds it whole. */
+interface Marker {
+	text: string;
+	pattern: RegExp;
+}
+
+/**
+ * The ignore marker of the Test `id`, `ignore-agentests-<id>`, matched as text anywhere in a file,
+ * whatever comment syntax, if any, holds it: the tool parses no language. Matched as written, case
+ * included, and whole: no ASCII letter, digit, or underscore right before or after it, with or
+ * without one hyphen between, so the marker of `brand` does not match inside
+ * `ignore-agentests-brand-voice` or `no-ignore-agentests-brand`, while `<!--ignore-agentests-brand-->`
+ * still holds it. A Test id is lowercase kebab-case, never with two hyphens in a row or a final
+ * one, so it holds no character a pattern reads specially and the marker of a longer id always goes
+ * on with a hyphen and a letter or digit.
+ */
+const toMarker = (id: string): Marker => {
+	const text = `ignore-agentests-${id}`;
+	return { text, pattern: new RegExp(`(?<!\\w-?)${text}(?!-?\\w)`) };
+};
+
 /** Picks the sources a Test inspects. */
 export class SelectOrchestrator {
 	private readonly count: CountOrchestrator;
@@ -14,16 +35,23 @@ export class SelectOrchestrator {
 		this.count = new CountOrchestrator(engines);
 	}
 
-	/** The sources the Test's select keeps, in input order, each once however many selectors keep it; every source when the Test has no select. */
+	/**
+	 * The sources the Test's select keeps, in input order, each once however many selectors keep it;
+	 * every source when the Test has no select. Given the Test's `id`, a file whose content holds its
+	 * ignore marker is never kept, and is read for it only once the source would be kept or asked
+	 * about with a decide, so it costs that Test no model call; a directory is never ignored.
+	 */
 	public readonly run = async (
 		select: AgentTestSelect | undefined,
-		sources: Source[]
+		sources: Source[],
+		id?: string
 	): Promise<Source[]> => {
 		console.log(`Selecting among ${sources.length} source(s)`);
+		const marker = id === undefined ? undefined : toMarker(id);
 		const selectors = select === undefined || Array.isArray(select) ? select : [select];
 		const flagged = selectors
-			? await Promise.all(sources.map((source) => this.isFlagged(source, selectors)))
-			: sources.map(() => true);
+			? await Promise.all(sources.map((source) => this.isFlagged(source, selectors, marker)))
+			: sources.map((source) => !this.isIgnored(source, marker));
 		const selected = sources.filter((_, index) => flagged[index]);
 		console.log(`${selected.length} of ${sources.length} source(s) selected`);
 		return selected;
@@ -31,16 +59,17 @@ export class SelectOrchestrator {
 
 	/**
 	 * Flagged, meaning selected for the Test, when the source passes glob, then grep, then count, then
-	 * decide of at least one selector; a map of filters is one selector. Each selector stops at its
-	 * first failing filter. The free filters go first: glob, grep, and count of every selector in list
-	 * order, and a selector without decide passing them flags the source with no model call. Only
-	 * then the decide of each selector that passed them, in list order, stopping at the first that
-	 * keeps the source, and skipping a decide already asked about this source. A flagged source is
-	 * logged.
+	 * decide of at least one selector, and is not ignored; a map of filters is one selector. Each
+	 * selector stops at its first failing filter. The free filters go first: glob, grep, and count of
+	 * every selector in list order, and a selector without decide passing them flags the source with
+	 * no model call, unless it is ignored. Only then, unless it is ignored, the decide of each selector
+	 * that passed them, in list order, stopping at the first that keeps the source, and skipping a
+	 * decide already asked about this source. A flagged source is logged.
 	 */
 	private readonly isFlagged = async (
 		source: Source,
-		selectors: AgentTestSelectFilters[]
+		selectors: AgentTestSelectFilters[],
+		marker: Marker | undefined
 	): Promise<boolean> => {
 		const reached: AgentTestSelectFilters[] = [];
 		for (const selector of selectors) {
@@ -50,9 +79,11 @@ export class SelectOrchestrator {
 				!(await this.passesCount(source, selector))
 			)
 				continue;
-			if (selector.decide === undefined) return this.flag(source);
+			if (selector.decide === undefined)
+				return !this.isIgnored(source, marker) && this.flag(source);
 			reached.push(selector);
 		}
+		if (!reached.length || this.isIgnored(source, marker)) return false;
 		const asked = new Set<string>();
 		for (const selector of reached) {
 			const question = JSON.stringify(selector.decide);
@@ -61,6 +92,17 @@ export class SelectOrchestrator {
 			if (await this.passesDecide(source, selector)) return this.flag(source);
 		}
 		return false;
+	};
+
+	/**
+	 * Ignored when there is a marker and the source is a file whose content holds it; a directory's
+	 * listing is not its own text, so a directory is never ignored. An ignored source is logged.
+	 */
+	private readonly isIgnored = (source: Source, marker: Marker | undefined): boolean => {
+		if (marker === undefined || source.kind === 'directory' || !marker.pattern.test(source.open()))
+			return false;
+		console.log(`${source.path} has been ignored by ${marker.text}`);
+		return true;
 	};
 
 	/** Logs the source as selected. */

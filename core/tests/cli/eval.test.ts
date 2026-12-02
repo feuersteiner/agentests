@@ -282,3 +282,31 @@ describe('agentests eval with several selectors', () => {
 		);
 	});
 });
+
+describe('agentests eval with an ignore marker', () => {
+	/** An eval of `no-todo` whose only file fails it and holds its marker. */
+	const ignored = {
+		expect: 'skip' as const,
+		files: { 'src/a.ts': '// TODO\n// ignore-agentests-no-todo\n' }
+	};
+
+	test('exits 0 when an eval whose only file holds the marker of the Test expects skip, without reaching the unreachable model', async () => {
+		await inTempDir({ ...configFile(), ...testFolder(validTest(), { ignored }) }, (dir) => {
+			const result = runCli(['eval'], { cwd: dir, env: KEYS });
+			expect(result.exitCode).toBe(0);
+			expect(result.lines).toContain('src/a.ts has been ignored by ignore-agentests-no-todo');
+			expect(result.lines.at(-1)).toBe('1 of 1 eval(s) match.');
+		});
+	});
+
+	test('exits 1 when such an eval expects fail', async () => {
+		const evals = { ignored: { ...ignored, expect: 'fail' as const } };
+		await inTempDir({ ...configFile(), ...testFolder(validTest(), evals) }, (dir) => {
+			const result = runCli(['eval'], { cwd: dir, env: KEYS });
+			expect(result.exitCode).toBe(1);
+			expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
+				'no-todo/ignored  expected fail, got skip'
+			]);
+		});
+	});
+});

@@ -499,3 +499,138 @@ describe('SelectOrchestrator model calls with the real decide engine', () => {
 		}
 	);
 });
+
+/** A directory-kind source with the given listing, as a directory source's text. */
+class ListingSource extends Source {
+	public readonly kind = 'directory';
+
+	constructor(
+		path: string,
+		private readonly listing: string
+	) {
+		super(path);
+	}
+
+	public readonly open = (): string => this.listing;
+}
+
+describe('SelectOrchestrator ignore marker', () => {
+	const marked = (content: string): InMemorySource[] => [
+		new InMemorySource('src/marked.ts', content),
+		new InMemorySource('src/plain.ts', 'const a = 1;')
+	];
+
+	test.each([
+		['a line comment', '// ignore-agentests-brand\nconst a = 1;'],
+		['a hash comment', '# ignore-agentests-brand\nA = 1'],
+		['an HTML comment with spaces', '<!-- ignore-agentests-brand -->\n# Title'],
+		['an HTML comment without spaces', '<!--ignore-agentests-brand-->\n# Title'],
+		['a block comment', '/* ignore-agentests-brand */\nconst a = 1;'],
+		['a trailing comment on a code line', 'const a = 1; // ignore-agentests-brand'],
+		['bare text in prose', 'Copy that ignore-agentests-brand turns off.'],
+		['the last text, with no final line break', 'const a = 1;\n// ignore-agentests-brand'],
+		['a reason after two hyphens', '// ignore-agentests-brand -- legacy copy'],
+		['a reason right after two hyphens', '// ignore-agentests-brand--legacy copy'],
+		['a reason after a colon', '// ignore-agentests-brand: legacy copy'],
+		['the marker twice', '// ignore-agentests-brand\n// ignore-agentests-brand\n']
+	])('a file holding the marker of the Test is not selected: %s', async (_, content) => {
+		const { engines } = stubEngines();
+		const selected = await selectWith(engines).run(undefined, marked(content), 'brand');
+		expect(pathsOf(selected)).toEqual(['src/plain.ts']);
+	});
+
+	test.each([
+		['the marker of another Test', '// ignore-agentests-other'],
+		['the marker of a longer id that starts with this one', '// ignore-agentests-brand-voice'],
+		['the marker with letters glued after the id', '// ignore-agentests-brandx'],
+		['the marker with an underscore after the id', '// ignore-agentests-brand_x'],
+		['the marker with a word glued before it', '// no-ignore-agentests-brand'],
+		['the marker with a letter glued before it', '// xignore-agentests-brand'],
+		['the marker in another case', '// IGNORE-AGENTESTS-BRAND'],
+		['the marker without the Test id', '// ignore-agentests'],
+		['an eslint-disable comment', '/* eslint-disable */'],
+		['the old prefix only', '// ignore-brand']
+	])(
+		'a file without the whole marker of the Test is selected as before: %s',
+		async (_, content) => {
+			const { engines } = stubEngines();
+			const selected = await selectWith(engines).run(undefined, marked(content), 'brand');
+			expect(pathsOf(selected)).toEqual(['src/marked.ts', 'src/plain.ts']);
+		}
+	);
+
+	test('the marker of a shorter id that this one starts with does not turn this Test off', async () => {
+		const { engines } = stubEngines();
+		const selected = await selectWith(engines).run(
+			undefined,
+			marked('// ignore-agentests-brand'),
+			'brand-voice'
+		);
+		expect(pathsOf(selected)).toEqual(['src/marked.ts', 'src/plain.ts']);
+	});
+
+	test('without a Test id, the marker changes nothing', async () => {
+		const { engines } = stubEngines();
+		const selected = await selectWith(engines).run(undefined, marked('// ignore-agentests-brand'));
+		expect(pathsOf(selected)).toEqual(['src/marked.ts', 'src/plain.ts']);
+	});
+
+	test('a directory is never ignored, whatever its listing holds', async () => {
+		const { engines } = stubEngines();
+		const sources = [new ListingSource('src', '\t- "src/ignore-agentests-brand" of kind "file"')];
+		const selected = await selectWith(engines).run(undefined, sources, 'brand');
+		expect(pathsOf(selected)).toEqual(['src']);
+	});
+
+	test('an ignored file never reaches a select decide, and other files reach it as before', async () => {
+		const { engines, calls } = stubEngines({ glob: () => 1, decide: () => 1 });
+		const select: AgentTestSelect = { glob: 'src/**', decide: 'Is it a service?' };
+		const selected = await selectWith(engines).run(
+			select,
+			marked('// ignore-agentests-brand'),
+			'brand'
+		);
+		expect(pathsOf(selected)).toEqual(['src/plain.ts']);
+		expect(calls.filter(({ engine }) => engine === 'decide')).toEqual([
+			{ engine: 'decide', input: 'const a = 1;', criteria: 'Is it a service?' }
+		]);
+	});
+
+	test('the engine calls of a file without the marker are the same with and without a Test id', async () => {
+		const select: AgentTestSelector[] = [
+			{ id: 'a', glob: 'src/**', grep: 'const' },
+			{ id: 'b', decide: 'Is it a service?' }
+		];
+		const run = async (id?: string): Promise<EngineCall[]> => {
+			const { engines, calls } = stubEngines({ glob: () => 1, grep: () => 0, decide: () => 1 });
+			await selectWith(engines).run(select, marked('// ignore-agentests-other'), id);
+			return calls;
+		};
+		expect(await run('brand')).toEqual(await run());
+	});
+
+	test('an ignored file passing a selector without decide is not selected, by any selector', async () => {
+		const { engines, calls } = stubEngines({ glob: () => 1, decide: () => 1 });
+		const select: AgentTestSelector[] = [
+			{ id: 'a', glob: 'src/**' },
+			{ id: 'b', decide: 'Is it a service?' }
+		];
+		const selected = await selectWith(engines).run(
+			select,
+			[new InMemorySource('src/marked.ts', '// ignore-agentests-brand')],
+			'brand'
+		);
+		expect(selected).toEqual([]);
+		expect(enginesCalled(calls)).toEqual(['glob']);
+	});
+
+	test('content is read for the marker only once a selector would keep the source or ask a decide', async () => {
+		const { engines } = stubEngines({ glob: (path) => Number(path === 'src/kept.ts') });
+		const rejected = new CountingSource('lib/rejected.ts', '// ignore-agentests-brand');
+		const kept = new CountingSource('src/kept.ts', 'const a = 1;');
+		const selected = await selectWith(engines).run({ glob: 'src/**' }, [rejected, kept], 'brand');
+		expect(pathsOf(selected)).toEqual(['src/kept.ts']);
+		expect(rejected.opens).toBe(0);
+		expect(kept.opens).toBe(1);
+	});
+});

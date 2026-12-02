@@ -377,3 +377,44 @@ describe('Agentests.eval with count', () => {
 		});
 	});
 });
+
+describe('Agentests.eval with an ignore marker', () => {
+	/** A file failing `no-todo`, holding the marker of the Test `id`. */
+	const markedFor = (id: string): string => `// TODO\n// ignore-agentests-${id}\n`;
+
+	test('an eval whose only file holds the marker of the Test gets skip, with no model call, and the marker of another Test changes nothing', async () => {
+		const files = testFolder(validTest(), {
+			ignored: { expect: 'skip', files: { 'src/a.ts': markedFor('no-todo') } },
+			other: { expect: 'fail', files: { 'src/a.ts': markedFor('no-fixme') } }
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).eval();
+			expect(result!.evals.map(({ actual, matches }) => [actual, matches])).toEqual([
+				['skip', true],
+				['fail', true]
+			]);
+		});
+		const ignored = testFolder(validTest(), {
+			ignored: { expect: 'skip', files: { 'src/a.ts': markedFor('no-todo') } }
+		});
+		await inTempDir(ignored, async () => {
+			const [result] = await new StubAgentests(validConfig()).eval();
+			expect(result!.evals.map(({ actual }) => actual)).toEqual(['skip']);
+		});
+	});
+
+	test('an eval with the marker in one of two files judges the other', async () => {
+		const files = testFolder(validTest(), {
+			mixed: {
+				expect: 'fail',
+				files: { 'src/a.ts': markedFor('no-todo'), 'src/b.ts': '// TODO' }
+			}
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).eval();
+			expect(summarize(result!.evals[0]!).findings).toEqual([
+				{ path: 'src/b.ts', assertion: 'no-todo' }
+			]);
+		});
+	});
+});
