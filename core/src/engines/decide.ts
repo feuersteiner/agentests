@@ -2,12 +2,21 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { createTypeSafeAi } from '@ai-sdk/typesafe-ai';
 import { experimental_decide } from 'ai';
 import { providerSettings, RUN_SYSTEM_PROMPT } from './utils.ts';
-import type { AgentTestDecisionConfig, AgentTestEngine, AgentTestEnv } from './types.ts';
+import type {
+	AgentTestDecisionConfig,
+	AgentTestEngine,
+	AgentTestEnv,
+	AgentTestUsageListener
+} from './types.ts';
 
-/** Returns the highest passing probability, reusing a lazy provider and model; throws when its API key is missing from `env`. */
+/**
+ * Returns the highest passing probability, reusing a lazy provider and model, and gives `onUsage`
+ * the token usage of each model call once it answers; throws when its API key is missing from `env`.
+ */
 export const createDecideEngine = (
 	settings: AgentTestDecisionConfig,
-	env: AgentTestEnv
+	env: AgentTestEnv,
+	onUsage: AgentTestUsageListener = () => undefined
 ): AgentTestEngine => {
 	const provider = { ...settings };
 	const options = providerSettings(provider, env);
@@ -32,6 +41,8 @@ export const createDecideEngine = (
 						}
 					}
 				});
+				const { inputTokens, outputTokens } = result.usage;
+				onUsage({ inputTokens, outputTokens });
 				return result.answers.criterion.probability;
 			})
 		);

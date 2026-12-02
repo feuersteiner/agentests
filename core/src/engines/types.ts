@@ -23,6 +23,15 @@ export type AgentTestEnv = Record<string, string | undefined>;
 /** Glob returns 0 or 1, AI returns a score in [0, 1], grep returns an occurrence count, count returns how many of a unit the input holds, and word how many times a word appears whole. */
 export type AgentTestEngine = (input: string, criteria: AgentTestParam) => Promise<number>;
 
+/** The tokens one model call used, as its provider reports them; a count it does not report is undefined. */
+export interface AgentTestUsage {
+	inputTokens: number | undefined;
+	outputTokens: number | undefined;
+}
+
+/** Receives the usage of each model call the decide engine makes, once the call answers. */
+export type AgentTestUsageListener = (usage: AgentTestUsage) => void;
+
 /** The glob, grep, count, word, and decide engines built by `createEngines`. */
 export interface AgentTestEngines {
 	glob: AgentTestEngine;

@@ -3,6 +3,7 @@ import { Agentests } from '../../src/index.ts';
 import type { AgentTestEvalResult, AgentTestEvalsResult } from '../../src/eval/types.ts';
 import { loadConfig } from '../../src/loader/index.ts';
 import { message } from '../helpers/error.ts';
+import { createReport } from '../helpers/report.ts';
 
 /** The number of warnings among an eval's findings. */
 const toWarnings = ({ findings }: AgentTestEvalResult): number =>
@@ -35,11 +36,17 @@ export const evalCommand: Command = command({
 	name: 'eval',
 	description: 'Run labeled test examples.',
 	params: [{ name: 'id', optional: true, description: 'Exact test ID; omit for all.' }],
-	handler: async ({ params }): Promise<void> => {
+	flags: [
+		{ name: 'report', type: 'boolean', description: 'Print the model calls and tokens used.' }
+	],
+	handler: async ({ params, flags }): Promise<void> => {
 		try {
-			const results = await new Agentests(loadConfig(), process.env).eval(params.id);
+			const report = flags.report === true ? createReport() : undefined;
+			const agentests = new Agentests(loadConfig(), process.env, report?.add);
+			const results = await agentests.eval(params.id);
 			for (const line of toLines(results)) console.log(line);
 			console.log(toCount(results));
+			if (report) console.log(report.toLine());
 			process.exitCode = mismatches(results) ? 1 : 0;
 		} catch (error) {
 			console.error(`Error: ${message(error)}`);

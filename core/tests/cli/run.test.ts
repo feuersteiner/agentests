@@ -698,3 +698,101 @@ describe('agentests run quotes', () => {
 		]);
 	});
 });
+
+describe('agentests run --report', () => {
+	/** The usage the decisions stub reports with every answer. */
+	const usage = { input_tokens: 120, output_tokens: 2 };
+
+	/** `picky`: a `decide` of two criteria selects each source, then every TODO line is judged. */
+	const picky = validTest({
+		id: 'picky',
+		title: 'Picky',
+		select: { glob: 'src/**/*.ts', decide: ['Is it code?', 'Is it in scope?'] },
+		assert: [{ ...noTodo.assert[0]!, each: 'line' }]
+	});
+
+	/** Two Tests over three sources: `picky` asks 2 criteria of each source, then judges the 2 TODO lines of the sources it keeps, and `no-fixme` judges 1 file. */
+	const toFiles = (url: string): Record<string, string> => ({
+		...configFile({ decision: { ...validConfig().decision, url } }),
+		...testFolder(picky),
+		...testFolder(noFixme),
+		'src/a.ts': '// TODO: a\n// TODO: b\nconst a = 1;\n',
+		'src/b.ts': 'export const b = 2;\n',
+		'src/c.ts': '// FIXME\n'
+	});
+
+	test('prints one Report line after the run, summing the model calls of every Test, source, criterion, and line, whatever order they answer in', async () => {
+		await inDecisionServer(
+			1,
+			(url) =>
+				inTempRepo(toFiles(url), (dir) => {
+					const result = runCli(['run', '--report'], { cwd: dir, env });
+					expect(result.exitCode).toBe(0);
+					expect(result.lines.at(-1)).toBe(
+						'Report: 9 model call(s), 1080 input token(s), 18 output token(s).'
+					);
+					expect(result.lines.filter((line) => line.startsWith('Report:'))).toHaveLength(1);
+				}),
+			usage
+		);
+	});
+
+	test('without --report, prints exactly what --report prints before its Report line, with the same exit code', async () => {
+		await inDecisionServer(
+			0,
+			(url) =>
+				inTempRepo(toFiles(url), (dir) => {
+					const plain = runCli(['run'], { cwd: dir, env });
+					const reported = runCli(['run', '--report'], { cwd: dir, env });
+					expect(plain.exitCode).toBe(1);
+					expect(reported.exitCode).toBe(plain.exitCode);
+					expect(plain.stdout).not.toContain('Report:');
+					expect(reported.stdout).toBe(
+						`${plain.stdout}Report: 7 model call(s), 840 input token(s), 14 output token(s).\n`
+					);
+					expect(reported.stderr).toBe(plain.stderr);
+				}),
+			usage
+		);
+	});
+
+	test('reports zero model calls and tokens when no source reaches the model', async () => {
+		await inTempRepo({ ...setup, 'src/a.ts': 'export const a = 1;\n' }, (dir) => {
+			const result = runCli(['run', '--report'], { cwd: dir, env });
+			expect(result.exitCode).toBe(0);
+			expect(result.lines.at(-1)).toBe(
+				'Report: 0 model call(s), 0 input token(s), 0 output token(s).'
+			);
+		});
+	});
+
+	test('counts the calls and says the tokens are not reported when the provider sends no usage', async () => {
+		await withFailingModel(async (files) => {
+			await inTempRepo({ ...files, 'src/a.ts': '// TODO and FIXME\n' }, (dir) => {
+				const result = runCli(['run', '--report'], { cwd: dir, env });
+				expect(result.exitCode).toBe(1);
+				expect(result.lines.at(-1)).toBe(
+					'Report: 2 model call(s), input tokens not reported, output tokens not reported.'
+				);
+			});
+		});
+	});
+
+	test('prints no Report line when the run stops with an error, and still exits 2', async () => {
+		await inTempRepo(setup, (dir) => {
+			const result = runCli(['run', 'missing', '--report'], { cwd: dir, env });
+			expect(result.exitCode).toBe(2);
+			expect(result.stdout).not.toContain('Report:');
+			expect(result.stderr).toStartWith('Error: ');
+		});
+	});
+
+	test('run --help names --report', async () => {
+		await inTempDir({}, (dir) => {
+			const result = runCli(['run', '--help'], { cwd: dir });
+			expect(result.exitCode).toBe(0);
+			expect(result.stdout).toContain('--report');
+			expect(result.stdout).toContain('Print the model calls and tokens used.');
+		});
+	});
+});

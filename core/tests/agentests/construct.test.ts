@@ -34,4 +34,14 @@ describe('new Agentests', () => {
 		expect(created).toBeInstanceOf(Agentests);
 		expect(fetches).toBe(0);
 	});
+
+	test('constructs with a usage listener without a network request or a call to it', () => {
+		const usages: unknown[] = [];
+		const { created, fetches } = createOffline(
+			() => new Agentests(validConfig(), ENV, (usage) => usages.push(usage))
+		);
+		expect(created).toBeInstanceOf(Agentests);
+		expect(fetches).toBe(0);
+		expect(usages).toEqual([]);
+	});
 });
