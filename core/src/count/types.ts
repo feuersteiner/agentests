@@ -3,8 +3,9 @@ import { AgentTestParamSchema, BoundsSchema, boundFields, checkBounds } from '..
 
 /**
  * Mentions to count, with their bounds: `word`, a word or phrase matched whole and in any case, or
- * `pattern`, a regular expression matched as written; exactly one of the two. A list is counted
- * together, as one alternation. The loader rejects a `pattern` that does not compile.
+ * `pattern`, a regular expression in the dialect of `grep`, matched as written; exactly one of the
+ * two. Each item of a list is counted on its own and the counts are added. The loader rejects a
+ * `pattern` that does not compile.
  */
 const MentionsSchema = z
 	.strictObject({
@@ -21,9 +22,9 @@ export type AgentTestMentions = z.infer<typeof MentionsSchema>;
 
 /**
  * A `count`: what is counted in each input and the bounds it must keep, every unit given being
- * checked. `lines`: lines, a final line ending adding none. `words`: the segments `Intl.Segmenter`
- * splits words into that hold a letter or a digit. `chars`: grapheme clusters, line endings left
- * out. `mentions`: matches of a word or a pattern. At least one unit is required.
+ * checked, each by the rules of the count engine. `lines`: lines, a final line ending adding none.
+ * `words`: words. `chars`: chars. `mentions`: matches of words or patterns. At least one unit is
+ * required.
  */
 export const CountSchema = z
 	.strictObject({

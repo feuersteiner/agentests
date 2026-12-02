@@ -3,7 +3,7 @@ import type { AgentTestParam } from '../../src/types.ts';
 
 /** One call a stub engine received. */
 export interface EngineCall {
-	engine: 'glob' | 'grep' | 'count' | 'decide';
+	engine: 'glob' | 'grep' | 'count' | 'word' | 'decide';
 	input: string;
 	criteria: AgentTestParam;
 }
@@ -29,6 +29,7 @@ export const stubEngines = (
 			glob: toEngine('glob'),
 			grep: toEngine('grep'),
 			count: toEngine('count'),
+			word: toEngine('word'),
 			decide: toEngine('decide')
 		},
 		calls

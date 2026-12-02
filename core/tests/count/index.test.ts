@@ -2,12 +2,17 @@ import { describe, expect, test } from 'bun:test';
 import { CountOrchestrator } from '../../src/count/index.ts';
 import { createCountEngine } from '../../src/engines/count.ts';
 import { createGrepEngine } from '../../src/engines/grep.ts';
+import { createWordEngine } from '../../src/engines/word.ts';
 import { stubEngines } from '../helpers/engines.ts';
 import type { AgentTestCount } from '../../src/count/types.ts';
 
-/** An orchestrator over the real count and grep engines, recording their calls; decide is never stubbed, so any model call rejects. */
+/** An orchestrator over the real count, word, and grep engines, recording their calls; decide is never stubbed, so any model call rejects. */
 const toOrchestrator = () => {
-	const { engines, calls } = stubEngines({ count: createCountEngine(), grep: createGrepEngine() });
+	const { engines, calls } = stubEngines({
+		count: createCountEngine(),
+		grep: createGrepEngine(),
+		word: createWordEngine()
+	});
 	return { orchestrator: new CountOrchestrator(engines), calls };
 };
 
@@ -85,10 +90,22 @@ describe('CountOrchestrator engine calls', () => {
 		]);
 	});
 
-	test('mentions go to the grep engine as one pattern', async () => {
+	test('each pattern of a list goes to the grep engine on its own, as written', async () => {
 		const { orchestrator, calls } = toOrchestrator();
 		await orchestrator.run({ mentions: { pattern: ['foo', 'ba+r'], max: 1 } }, 'foo baar');
-		expect(calls).toEqual([{ engine: 'grep', input: 'foo baar', criteria: '(?:foo)|(?:ba+r)' }]);
+		expect(calls).toEqual([
+			{ engine: 'grep', input: 'foo baar', criteria: 'foo' },
+			{ engine: 'grep', input: 'foo baar', criteria: 'ba+r' }
+		]);
+	});
+
+	test('each word of a list goes to the word engine on its own, as written', async () => {
+		const { orchestrator, calls } = toOrchestrator();
+		await orchestrator.run({ mentions: { word: ['foo', 'C++'], max: 1 } }, 'foo C++');
+		expect(calls).toEqual([
+			{ engine: 'word', input: 'foo C++', criteria: 'foo' },
+			{ engine: 'word', input: 'foo C++', criteria: 'C++' }
+		]);
 	});
 });
 
@@ -110,6 +127,17 @@ describe('CountOrchestrator mentions', () => {
 
 	test('a word matches only whole: no letter, digit, or underscore right before or after it', async () => {
 		expect(await mentions({ word: 'TODO' }, 'TODOS TODO_ XTODO TODO2 (TODO) TODO: -TODO-')).toBe(3);
+	});
+
+	test('a word matches only whole next to letters of any script, as the docs promise', async () => {
+		expect(await mentions({ word: 'sum' }, 'résumé')).toBe(0);
+		expect(await mentions({ word: 'caf' }, 'café')).toBe(0);
+		expect(await mentions({ word: 'na' }, 'naïve')).toBe(0);
+		expect(await mentions({ word: 'TODO' }, 'éTODO TODOé')).toBe(0);
+		expect(await mentions({ word: 'a' }, 'año España a')).toBe(1);
+		expect(await mentions({ word: 'кот' }, 'котик кот')).toBe(1);
+		expect(await mentions({ word: 'test' }, 'テストtest test')).toBe(1);
+		expect(await mentions({ word: 'x' }, 'x-y x_y 1x x1')).toBe(1);
 	});
 
 	test('a word is matched literally, its regular expression characters escaped', async () => {
@@ -141,8 +169,28 @@ describe('CountOrchestrator mentions', () => {
 		expect(await mentions({ pattern: '\\bTODO\\b' }, 'TODO todo TODOS')).toBe(1);
 	});
 
-	test('a list of patterns is counted together, as one alternation', async () => {
+	test('a list of patterns is counted together: each counted on its own, the counts added', async () => {
 		expect(await mentions({ pattern: ['foo', 'ba+r'] }, 'foo baar bar foo')).toBe(4);
+	});
+
+	test('in a list, each pattern means what it means alone: a backreference points at its own group', async () => {
+		const fox = 'The quick brown fox jumps over the lazy dog.';
+		expect(await mentions({ pattern: '\\b(\\w+)\\s+\\1\\b' }, fox)).toBe(0);
+		expect(await mentions({ pattern: ['(TODO|FIXME)', '\\b(\\w+)\\s+\\1\\b'] }, fox)).toBe(0);
+		expect(await mentions({ pattern: '(a)\\1' }, 'a')).toBe(0);
+		expect(await mentions({ pattern: ['(b)', '(a)\\1'] }, 'a')).toBe(0);
+		expect(await mentions({ pattern: ['(b)', '(a)\\1'] }, 'b aa')).toBe(2);
+	});
+
+	test('in a list, two patterns may name a group alike, and each counts alone', async () => {
+		expect(await mentions({ pattern: ['(?<w>foo)', '(?<w>bar)'] }, 'foo bar bar')).toBe(3);
+		expect(await mentions({ pattern: ['(?<w>o)\\k<w>', '(?<w>a)\\k<w>'] }, 'oo aa ab')).toBe(2);
+	});
+
+	test('text two items of a list both match counts once for each', async () => {
+		expect(await mentions({ pattern: ['foo', 'foo bar'] }, 'foo bar')).toBe(2);
+		expect(await mentions({ word: ['foo', 'foo bar'] }, 'foo bar')).toBe(2);
+		expect(await mentions({ pattern: ['TODO', 'TODO'] }, 'TODO')).toBe(2);
 	});
 
 	test('overlapping matches count once each, without overlap', async () => {

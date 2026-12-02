@@ -110,9 +110,23 @@ export const COUNT_EXAMPLE = [
 	'```'
 ].join('\n');
 
+/** The counting rules, word for word as the README and `core/AGENTS.md` state them. */
+export const COUNT_RULES = [
+	'A line ends at `\\n`, `\\r\\n` or a lone `\\r`, and a final line ending adds no line.',
+	"A word is a run of letters, marks, digits and connectors such as `_`, of any script, joined across one apostrophe (`'` or `’`) between them or one `.` or `,` between digits; any other character ends it, a colon or a hyphen included, and a run in a script written without spaces is one word.",
+	'A char is a code point, except that line endings, marks (accents and variation selectors), emoji skin-tone modifiers, tag characters and the byte order mark add none, a zero-width joiner joins the code point after it to the char before it, and two regional indicators (a flag) are one char.',
+	'A `word` matches whole, with no letter, mark, digit or connector of any script right before or after it, in any case under Unicode simple case folding (`É` matches `é`, `Σ` matches `σ` and `ς`, `ß` does not match `ss`), its spaces and other characters as written.',
+	'A `pattern` is a regular expression in the dialect of `grep`, case-sensitive, matched as written.',
+	'Each item of a list is counted on its own and the counts are added, so text two items both match counts once for each.',
+	"Letters, marks, digits, connectors and case pairs come from the runtime's Unicode tables, so a code point assigned in a Unicode version newer than the runtime knows can count differently, and a char is not always what a reader sees as one, as in decomposed Hangul or an Indic conjunct."
+];
+
 /** How an assertion with a `count` judges, what each unit counts, and when to write one. */
-const COUNT =
-	'An assertion with a `count` is judged by it alone, with no model call: each line, or the whole content with `each: file`, is counted, and one breaking a bound fails, whatever the thresholds; one keeping every bound clears. Its `description` states the rule for the reader and is never sent to the model. `lines` counts lines, a final line break adding none; `words` counts words, not punctuation; `chars` counts characters as a reader sees them, an emoji or an accented letter being one, line breaks left out; `mentions` counts matches, a list counted together: a `word` matches whole and in any case, a `pattern` as written. This `count` counts text; the `count` of a gate counts assertions. Write a `count` for a rule about size or wording that a number settles, such as a length limit, a word that must never appear (`max: 0`), or one that must appear (`min: 1`, with `each: file`), and `each: file` to count over the whole file:';
+const COUNT = [
+	'An assertion with a `count` is judged by it alone, with no model call: each line, or the whole content with `each: file`, is counted, and one breaking a bound fails, whatever the thresholds; one keeping every bound clears. Its `description` states the rule for the reader and is never sent to the model. `mentions` counts the matches of a `word` or of a `pattern`.',
+	...COUNT_RULES,
+	'This `count` counts text; the `count` of a gate counts assertions. Write a `count` for a rule about size or wording that a number settles, such as a length limit, a word that must never appear (`max: 0`), or one that must appear (`min: 1`, with `each: file`), and `each: file` to count over the whole file:'
+].join(' ');
 
 /** How `select`, with one map or several selectors, `assert`, and `gate` judge a source, line by line or as a whole file, how a `count` judges, and what `grep` cannot do. */
 export const RUN = [

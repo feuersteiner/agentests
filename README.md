@@ -260,12 +260,30 @@ An assertion can `count` instead of asking the model, for rules about size and w
 `words`, `chars` and `mentions`, each with `min`, `max` or `exactly`, whole numbers of 0 or more.
 Every unit given must keep its bounds. A line, or the whole file with `each: file`, that breaks one
 fails the assertion, whatever the thresholds, with no model call; the `description` is for the
-reader. `lines` leaves out a final line break, `words` leaves out punctuation, and `chars` counts
-what a reader sees as one character, an emoji or an accented letter included, line breaks left out.
-`mentions` counts the matches of a `word`, whole and in any case, or of a `pattern`, a regular
-expression as written; a list is counted together. An assertion with a `count` takes no `grep`, and
-`count.lines` needs `each: file`. This covers Vale's `existence` (`max: 0`), `occurrence` (`min` and
-`max`) and `repetition` (a backreference pattern such as `'\b(\w+)\s+\1\b'` with `max: 0`):
+reader. `mentions` counts the matches of a `word` or of a `pattern`, each one text or a list. An
+assertion with a `count` takes no `grep`, and `count.lines` needs `each: file`. It counts by these
+rules, which read no locale and no runtime segmentation:
+
+- A line ends at `\n`, `\r\n` or a lone `\r`, and a final line ending adds no line.
+- A word is a run of letters, marks, digits and connectors such as `_`, of any script, joined across
+  one apostrophe (`'` or `’`) between them or one `.` or `,` between digits; any other character
+  ends it, a colon or a hyphen included, and a run in a script written without spaces is one word.
+- A char is a code point, except that line endings, marks (accents and variation selectors), emoji
+  skin-tone modifiers, tag characters and the byte order mark add none, a zero-width joiner joins
+  the code point after it to the char before it, and two regional indicators (a flag) are one char.
+- A `word` matches whole, with no letter, mark, digit or connector of any script right before or
+  after it, in any case under Unicode simple case folding (`É` matches `é`, `Σ` matches `σ` and `ς`,
+  `ß` does not match `ss`), its spaces and other characters as written.
+- A `pattern` is a regular expression in the dialect of `grep`, case-sensitive, matched as written.
+- Each item of a list is counted on its own and the counts are added, so text two items both match
+  counts once for each.
+
+Letters, marks, digits, connectors and case pairs come from the runtime's Unicode tables, so a code
+point assigned in a Unicode version newer than the runtime knows can count differently, and a char
+is not always what a reader sees as one, as in decomposed Hangul or an Indic conjunct.
+
+This covers Vale's `existence` (`max: 0`), `occurrence` (`min` and `max`) and `repetition` (a
+backreference pattern such as `'\b(\w+)\s+\1\b'` with `max: 0`):
 
 ```yaml
 assert:

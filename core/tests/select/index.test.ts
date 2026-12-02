@@ -3,6 +3,7 @@ import { createCountEngine } from '../../src/engines/count.ts';
 import { createDecideEngine } from '../../src/engines/decide.ts';
 import { createGlobEngine } from '../../src/engines/glob.ts';
 import { createGrepEngine } from '../../src/engines/grep.ts';
+import { createWordEngine } from '../../src/engines/word.ts';
 import { SelectOrchestrator } from '../../src/select/index.ts';
 import { InMemorySource, Source } from '../../src/sources/index.ts';
 import { stubEngines } from '../helpers/engines.ts';
@@ -351,12 +352,13 @@ describe('SelectOrchestrator with several selectors', () => {
 });
 
 describe('SelectOrchestrator with count', () => {
-	/** Stub engines with the real glob, grep, and count engines; decide answers `decide`. */
+	/** Stub engines with the real glob, grep, count, and word engines; decide answers `decide`. */
 	const offline = (decide?: () => number) =>
 		stubEngines({
 			glob: realGlob,
 			grep: createGrepEngine(),
 			count: createCountEngine(),
+			word: createWordEngine(),
 			...(decide ? { decide } : {})
 		});
 

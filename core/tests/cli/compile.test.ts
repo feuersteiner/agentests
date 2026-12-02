@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
 	NEW_TEST_PROMPT,
 	toCompilePrompt,
@@ -6,6 +7,7 @@ import {
 } from '../../cli/commands/compile/prompts.ts';
 import {
 	COUNT_EXAMPLE,
+	COUNT_RULES,
 	EACH_EXAMPLE,
 	EXAMPLE,
 	GATE_EXAMPLE,
@@ -350,6 +352,32 @@ describe('compile prompts', () => {
 			},
 			{ id: 'line-width', each: 'line', count: { chars: { max: 120 } }, grep: undefined }
 		]);
+	});
+
+	test('the counting rules read word for word the same in the compile prompt, the README and core/AGENTS.md', () => {
+		/** The text with every run of whitespace as one space, so line wrapping does not count. */
+		const flat = (text: string): string => text.replace(/\s+/g, ' ');
+		const readme = flat(readFileSync(new URL('../../../README.md', import.meta.url), 'utf8'));
+		const guide = flat(readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8'));
+		const prompt = flat(toCompilePrompt('no-todo', RULE));
+		expect(COUNT_RULES).toHaveLength(7);
+		for (const rule of COUNT_RULES) {
+			expect(prompt).toContain(flat(rule));
+			expect(readme).toContain(flat(rule));
+			expect(guide).toContain(flat(rule));
+		}
+	});
+
+	test('no doc promises a count by Intl.Segmenter, graphemes, or ASCII word boundaries any more', () => {
+		const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8');
+		const guide = readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8');
+		const prompt = toCompilePrompt('no-todo', RULE);
+		for (const text of [readme, guide, prompt]) {
+			expect(text).not.toContain('Intl.Segmenter');
+			expect(text).not.toContain('grapheme');
+			expect(text).not.toContain('no ASCII letter');
+			expect(text).not.toContain('one alternation');
+		}
 	});
 
 	const prompts: [string, string][] = [

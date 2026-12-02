@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { devNull } from 'node:os';
 import { dirname } from 'node:path';
 import type { AgentTestEnv } from '../../src/engines/types.ts';
+import type { AgentTestCount } from '../../src/count/types.ts';
 import type { AgentTestDefinition } from '../../src/loader/types.ts';
 import { runCli } from '../helpers/cli.ts';
 import { inDecisionServer } from '../helpers/decisions.ts';
@@ -424,5 +425,76 @@ describe('agentests run with count', () => {
 			expect(result.exitCode).toBe(0);
 			expect(findingLines(result.lines)).toEqual([]);
 		});
+	});
+
+	/** Runs `run` on Node over a Test counting by `count` and the given docs; returns the exit code, finding lines, and stderr. */
+	const runCounting = async (
+		count: AgentTestCount,
+		docs: Record<string, string>,
+		extra: Record<string, string> = {}
+	) => {
+		const test = validTest({
+			id: 'counted',
+			title: 'Counted',
+			select: { glob: 'docs/**' },
+			assert: [{ id: 'bounded', description: 'Bounded.', error: 'Fix it.', each: 'line', count }]
+		});
+		return inTempRepo({ ...configFile(), ...testFolder(test), ...docs }, (dir) => {
+			const result = runCli(['run'], { cwd: dir, env: { ...env, ...extra } });
+			return {
+				exitCode: result.exitCode,
+				findings: findingLines(result.lines),
+				stderr: result.stderr
+			};
+		});
+	};
+
+	test('on Node, a colon between letters ends a word, as under Bun: `Set key:value pairs` is four words', async () => {
+		const result = await runCounting(
+			{ words: { max: 3 } },
+			{ 'docs/colon.md': 'Set key:value pairs\n', 'docs/plain.md': 'Set keyvalue pairs\n' }
+		);
+		expect(result).toEqual({
+			exitCode: 1,
+			findings: ['docs/colon.md  counted/bounded  Fix it.'],
+			stderr: ''
+		});
+	});
+
+	test('on Node, a pattern list whose patterns name a group alike validates and runs, each pattern counted alone', async () => {
+		const count = { mentions: { pattern: ['(?<w>foo)', '(?<w>bar)'], max: 1 } };
+		const result = await runCounting(count, { 'docs/a.md': 'foo bar\n', 'docs/b.md': 'bar\n' });
+		expect(result).toEqual({
+			exitCode: 1,
+			findings: ['docs/a.md  counted/bounded  Fix it.'],
+			stderr: ''
+		});
+	});
+
+	test('on Node, a backreference in a pattern list points at its own group', async () => {
+		const count = { mentions: { pattern: ['(TODO|FIXME)', '\\b(\\w+)\\s+\\1\\b'], max: 0 } };
+		const result = await runCounting(count, {
+			'docs/fox.md': 'The quick brown fox jumps over the lazy dog.\n',
+			'docs/twice.md': 'This is is a test.\n'
+		});
+		expect(result).toEqual({
+			exitCode: 1,
+			findings: ['docs/twice.md  counted/bounded  Fix it.'],
+			stderr: ''
+		});
+	});
+
+	test('on Node, in a Turkish locale, a word matches whole next to accented letters and in any case', async () => {
+		const count = { mentions: { word: ['sum', 'i'], max: 0 } };
+		const result = await runCounting(
+			count,
+			{ 'docs/accents.md': 'résumé İı\n', 'docs/case.md': 'Sum\n', 'docs/dotted.md': 'I\n' },
+			{ LANG: 'tr_TR.UTF-8', LC_ALL: 'tr_TR.UTF-8' }
+		);
+		expect(result.exitCode).toBe(1);
+		expect(result.findings.sort()).toEqual([
+			'docs/case.md  counted/bounded  Fix it.',
+			'docs/dotted.md  counted/bounded  Fix it.'
+		]);
 	});
 });

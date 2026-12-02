@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { AssertOrchestrator } from '../../src/assert/index.ts';
 import { createCountEngine } from '../../src/engines/count.ts';
 import { createGrepEngine } from '../../src/engines/grep.ts';
+import { createWordEngine } from '../../src/engines/word.ts';
 import { InMemorySource } from '../../src/sources/index.ts';
 import { stubEngines } from '../helpers/engines.ts';
 import type { EngineCall } from '../helpers/engines.ts';
@@ -489,8 +490,9 @@ describe('AssertOrchestrator.run with each', () => {
 });
 
 describe('AssertOrchestrator.run with count', () => {
-	/** Stub engines with the real count and grep engines; decide is never stubbed, so a model call rejects. */
-	const offline = () => stubEngines({ count: createCountEngine(), grep: createGrepEngine() });
+	/** Stub engines with the real count, grep, and word engines; decide is never stubbed, so a model call rejects. */
+	const offline = () =>
+		stubEngines({ count: createCountEngine(), grep: createGrepEngine(), word: createWordEngine() });
 
 	/** The outcome of each source on one assertion, as `path outcome`. */
 	const toOutcomes = (findings: AgentTestFinding[]): string[] =>
@@ -513,7 +515,7 @@ describe('AssertOrchestrator.run with count', () => {
 		const assertion = toAssertion({ count: { mentions: { word: 'TODO', max: 0 } } });
 		await toOrchestrator(engines).run([assertion], DEFAULTS, [source]);
 		expect(calls.some(({ criteria }) => criteria === assertion.description)).toBe(false);
-		expect(calls.map(({ engine }) => engine)).toEqual(['grep']);
+		expect(calls.map(({ engine }) => engine)).toEqual(['word']);
 	});
 
 	test.each<[string, AgentTestThresholds]>([

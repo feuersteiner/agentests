@@ -20,13 +20,14 @@ export type AgentTestEnginesConfig = z.infer<typeof EnginesConfigSchema>;
 /** Environment variables by name, such as the environment the CLI passes; the model engines read their API keys from it. */
 export type AgentTestEnv = Record<string, string | undefined>;
 
-/** Glob returns 0 or 1, AI returns a score in [0, 1], grep returns an occurrence count, and count returns how many of a unit the input holds. */
+/** Glob returns 0 or 1, AI returns a score in [0, 1], grep returns an occurrence count, count returns how many of a unit the input holds, and word how many times a word appears whole. */
 export type AgentTestEngine = (input: string, criteria: AgentTestParam) => Promise<number>;
 
-/** The glob, grep, count, and decide engines built by `createEngines`. */
+/** The glob, grep, count, word, and decide engines built by `createEngines`. */
 export interface AgentTestEngines {
 	glob: AgentTestEngine;
 	grep: AgentTestEngine;
 	count: AgentTestEngine;
+	word: AgentTestEngine;
 	decide: AgentTestEngine;
 }

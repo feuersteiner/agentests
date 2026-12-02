@@ -8,7 +8,7 @@ const unreachable: AgentTestEngine = async () => {
 	throw new Error('StubAgentests: decide is not stubbed and never reaches a model');
 };
 
-/** The real `Agentests` built with `ENV`, with the given engines stubbed; decide, when not given, rejects, glob, grep, and count stay real unless given. */
+/** The real `Agentests` built with `ENV`, with the given engines stubbed; decide, when not given, rejects, glob, grep, count, and word stay real unless given. */
 export class StubAgentests extends Agentests {
 	constructor(config: AgentTestConfig, stubs: Partial<AgentTestEngines> = {}) {
 		super(config, ENV);

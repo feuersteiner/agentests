@@ -1,26 +1,63 @@
 import { toLines } from '../sources/index.ts';
 import type { AgentTestEngine } from './types.ts';
 
-const words = new Intl.Segmenter(undefined, { granularity: 'word' });
+/** A word character: a letter, a mark, a digit, or a connector such as `_`. */
+export const WORD_CHARACTER = '[\\p{L}\\p{M}\\p{N}\\p{Pc}]';
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+/**
+ * A word: a run of word characters, joined across one apostrophe (`'` or `’`) between word
+ * characters, or one `.` or `,` between digits; any other character ends it.
+ */
+const WORD = new RegExp(
+	`${WORD_CHARACTER}+(?:(?:['’]|(?<=\\p{N})[.,](?=\\p{N}))${WORD_CHARACTER}+)*`,
+	'gu'
+);
 
-/** A word segment that is a word: it holds a letter or a digit, so a number is a word on every runtime. */
-const WORD = /[\p{L}\p{N}]/u;
+/** A code point that adds no char: a mark, an emoji skin-tone modifier, a tag character, or the byte order mark. */
+const SILENT = /^(?:\p{M}|[\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}\u{FEFF}])$/u;
 
-/** A grapheme that is a line ending: `\r\n`, `\n`, or a lone `\r`. */
-const LINE_ENDING = /^(\r\n|\r|\n)$/;
+/** A regional indicator, two of which make a flag. */
+const REGIONAL = /^[\u{1F1E6}-\u{1F1FF}]$/u;
 
-/** How each unit counts a text. */
+/** The zero-width joiner, which joins the next code point into the char before it. */
+const JOINER = '‍';
+
+/**
+ * Chars, by code point: line endings and silent code points add nothing, a zero-width joiner and
+ * the code point after it add nothing, and a pair of regional indicators adds one; every other code
+ * point adds one.
+ */
+const toChars = (input: string): number => {
+	let chars = 0;
+	let joined = false;
+	let regional = false;
+	for (const point of input) {
+		if (point === '\n' || point === '\r') {
+			joined = regional = false;
+			continue;
+		}
+		if (point === JOINER) {
+			joined = true;
+			continue;
+		}
+		if (joined || SILENT.test(point)) {
+			joined = false;
+			continue;
+		}
+		const paired: boolean = REGIONAL.test(point) && regional;
+		regional = REGIONAL.test(point) && !paired;
+		if (!paired) chars += 1;
+	}
+	return chars;
+};
+
+/** How each unit counts a text, by rules of this package alone, so no runtime's segmentation or locale changes a count. */
 const UNITS: Record<string, (input: string) => number> = {
 	/** Lines, a final line ending adding none, blank lines kept. */
 	lines: (input) => toLines(input).length,
-	/** Word segments holding a letter or a digit, so punctuation, spaces, and symbols are not words. */
-	words: (input) =>
-		Array.from(words.segment(input)).filter(({ segment }) => WORD.test(segment)).length,
-	/** Grapheme clusters, so an emoji or an accented letter is one, line endings left out. */
-	chars: (input) =>
-		Array.from(graphemes.segment(input)).filter(({ segment }) => !LINE_ENDING.test(segment)).length
+	/** Words, as `WORD` defines them. */
+	words: (input) => Array.from(input.matchAll(WORD)).length,
+	chars: toChars
 };
 
 /** Returns how many of the unit the input holds, `lines`, `words`, or `chars`; the highest count among a list of units. */
