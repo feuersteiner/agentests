@@ -16,8 +16,10 @@ import {
 } from '../../cli/commands/compile/sections.ts';
 import { parseTest } from '../../src/loader/index.ts';
 import { runCli } from '../helpers/cli.ts';
-import { testFolder, validTest } from '../helpers/fixtures.ts';
+import { inDecisionServer } from '../helpers/decisions.ts';
+import { ENV, configFile, testFolder, validConfig, validTest } from '../helpers/fixtures.ts';
 import { inTempDir } from '../helpers/temp.ts';
+import type { AgentTestDefinition } from '../../src/loader/types.ts';
 
 const RULE = '# No TODO\n\nSource files under `src/` hold no TODO comments.\n\nExceptions: none.\n';
 
@@ -163,9 +165,143 @@ describe('compile prompts', () => {
 		const prompt = toCompilePrompt('user-text-french', RULE);
 		expect(prompt).toContain('# Compile the agentests Test `user-text-french`');
 		const steps = toStepLines(prompt);
-		expect(steps.map((line) => line.split('.')[0])).toEqual(['1', '2', '3', '4', '5', '6', '7']);
-		expect(steps[4]).toContain('`npx agentests validate user-text-french`');
-		expect(steps[5]).toContain('`npx agentests eval user-text-french`');
+		expect(steps.map((line) => line.split('.')[0])).toEqual([
+			'1',
+			'2',
+			'3',
+			'4',
+			'5',
+			'6',
+			'7',
+			'8',
+			'9'
+		]);
+		expect(steps[6]).toContain('`npx agentests validate user-text-french`');
+		expect(steps[7]).toContain('`npx agentests eval user-text-french`');
+	});
+
+	test('toCompilePrompt has the agent keep the rule in one domain and split it into properties before writing test.yaml', () => {
+		const steps = toStepLines(toCompilePrompt('no-todo', RULE));
+		expect(steps[1]).toContain('Check that the rule stays in one domain');
+		expect(steps[1]).toContain('write no Test that covers them all');
+		expect(steps[3]).toContain('one for each part that could fail on its own');
+		expect(steps[3]).toContain('so no obligation is dropped');
+		expect(steps[3]).toContain(
+			'Note each exception and legitimate alternative the rule allows, which must never fail.'
+		);
+		expect(steps[4]).toContain('Write `test.yaml`');
+		expect(steps[5]).toContain(
+			'for each assertion one that breaks that assertion alone, expecting `fail`, or with a `gate`, `pass` with a warning unless one of its conditions holds on it; with a `gate`, a `fail` for each of its conditions;'
+		);
+		expect(steps[5]).toContain(
+			'one for each exception and legitimate alternative, expecting `pass`, or `skip` when `select` leaves it out and the eval holds nothing else it selects;'
+		);
+		expect(steps[5]).not.toContain('a `fail` that breaks that assertion alone');
+		expect(steps[8]).toContain('the assertions that check each obligation of the rule');
+	});
+
+	test('the evals the compile prompt asks for get the outcomes it states, under every gate shape it teaches, with no model call', async () => {
+		/** An assertion that fails a file holding `word`, judged by a count alone. */
+		const without = (word: string): AgentTestDefinition['assert'][number] => ({
+			id: `no-${word.toLowerCase()}`,
+			description: `The file holds no ${word}.`,
+			error: `Remove the ${word}.`,
+			each: 'file',
+			count: { mentions: { word, max: 0 } }
+		});
+		const assert = [without('TODO'), without('FIXME'), without('HACK')];
+		const gates: [string, AgentTestDefinition['gate']][] = [
+			['no-gate', undefined],
+			['fail-pair', [{ fail: ['no-todo', 'no-fixme'] }]],
+			['count-fail', [{ count: { fail: 2 } }]],
+			['warn-pair', [{ warn: ['no-todo', 'no-fixme'] }]],
+			['count-warn', [{ count: { warn: 2 } }]],
+			['nested', [{ fail: 'no-todo', or: [{ warn: 'no-fixme' }, { warn: 'no-hack' }] }]]
+		];
+		const files: Record<string, string> = {};
+		for (const [id, gate] of gates) {
+			const alone = gate === undefined ? ('fail' as const) : ('pass' as const);
+			const evals = {
+				'todo-alone': { expect: alone, files: { 'src/a.ts': 'TODO\n' } },
+				'fixme-alone': { expect: alone, files: { 'src/a.ts': 'FIXME\n' } },
+				'gate-condition': { expect: 'fail' as const, files: { 'src/a.ts': 'TODO FIXME\n' } },
+				clean: { expect: 'pass' as const, files: { 'src/a.ts': 'ok\n' } },
+				'exempt-only': { expect: 'skip' as const, files: { 'legal/terms.ts': 'TODO\n' } },
+				'exempt-and-selected': {
+					expect: 'pass' as const,
+					files: { 'legal/terms.ts': 'TODO\n', 'src/a.ts': 'ok\n' }
+				}
+			};
+			Object.assign(files, testFolder(validTest({ id, assert, gate }), evals));
+		}
+		const allowed = validTest({
+			id: 'allowed-form',
+			assert: [
+				{
+					id: 'no-bare-todo',
+					description: 'Every TODO names its ticket.',
+					error: 'Name the ticket, as TODO(#12).',
+					each: 'file',
+					count: { mentions: { pattern: 'TODO(?!\\(#\\d+\\))', max: 0 } }
+				},
+				{
+					id: 'no-guarantee',
+					description: 'The text makes no promise of a result.',
+					error: 'Describe the typical result.',
+					grep: '[Gg]uarantee',
+					each: 'file'
+				}
+			]
+		});
+		const allowedEvals = {
+			'ticketed-todo': { expect: 'pass' as const, files: { 'src/a.ts': 'TODO(#12)\n' } },
+			'bare-todo': { expect: 'fail' as const, files: { 'src/a.ts': 'TODO\n' } }
+		};
+		Object.assign(files, testFolder(allowed, allowedEvals));
+		await inDecisionServer(0, (url) =>
+			inTempDir(
+				{ ...configFile({ decision: { ...validConfig().decision, url } }), ...files },
+				(dir) => {
+					const result = runCli(['eval', '--report'], {
+						cwd: dir,
+						env: ENV as Record<string, string>
+					});
+					expect(result.exitCode).toBe(0);
+					expect(result.lines.slice(-2)).toEqual([
+						'38 of 38 eval(s) match.',
+						'Report: 0 model call(s), 0 input token(s), 0 output token(s).'
+					]);
+				}
+			)
+		);
+	});
+
+	test('toCompilePrompt teaches one property per assertion and a description that is concrete, short, and stands alone', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain('## One property per assertion');
+		expect(prompt).toContain('A Test checks one domain through many small questions');
+		expect(prompt).toContain('never with a repeated check, padding, or several conditions in one');
+		expect(prompt).toContain('if two parts could fail independently, split them');
+		expect(prompt).toContain('it names the subject and what it must or must not hold');
+		expect(prompt).toContain('with no double negative');
+		expect(prompt).toContain('the model sees neither the rule nor the other assertions');
+		expect(prompt).toContain('never refers to another assertion');
+		expect(prompt).toContain('the model does not count, compute, or compare dates reliably');
+		expect(prompt).toContain(
+			'write a `count` to count lines, words, chars, or mentions of a word or pattern, and say in your report when the rule needs any other count, such as the refund options a reply offers'
+		);
+		expect(prompt).toContain(
+			'An exception or a legitimate alternative the rule allows must never fail: leave it out with `select`, which skips it, or with the `grep` that gates the model, which clears it'
+		);
+		expect(prompt).toContain(
+			'else add it as a clause of the `description` of each assertion it applies to'
+		);
+		expect(prompt).toContain(
+			'An assertion with a `count` sends its `description` to no model and takes no `grep`, so its exception goes in `select` or in what its `count` counts'
+		);
+		expect(prompt).not.toContain('in a sentence of the `description`');
+		expect(prompt).not.toContain('in its own narrower assertion');
+		expect(prompt).toContain('never move them to make one eval match');
 	});
 
 	test('toRulePrompt names the id, its TEST.md, and the compile command for it', () => {
@@ -174,6 +310,7 @@ describe('compile prompts', () => {
 		expect(prompt).toContain('`.agents/tests/user-text-french/TEST.md` is missing or blank');
 		const steps = toStepLines(prompt);
 		expect(steps.map((line) => line.split('.')[0])).toEqual(['1', '2', '3', '4', '5']);
+		expect(steps[3]).toContain('with one rule, in one domain');
 		expect(steps[4]).toContain('`npx agentests compile user-text-french`');
 	});
 
@@ -183,6 +320,7 @@ describe('compile prompts', () => {
 		expect(steps.map((line) => line.split('.')[0])).toEqual(['1', '2', '3', '4', '5']);
 		expect(steps[2]).toContain('Choose an id, `<id>` below');
 		expect(steps[3]).toContain('`.agents/tests/<id>/TEST.md`');
+		expect(steps[3]).toContain('each part of the request in another domain');
 		expect(steps[4]).toContain('`npx agentests compile <id>`');
 	});
 
