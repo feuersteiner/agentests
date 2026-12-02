@@ -167,8 +167,10 @@ followed by the line quoted: trimmed, cut to 120 chars, counted as `count` count
 code points, so marks that add no char cannot make it long, with `…` as the last, and written as a
 JSON string with control characters escaped, so a finding always stays on
 one line. As with a count, a code point assigned in a Unicode version newer than the runtime knows
-can count differently, so the cut can fall elsewhere. A `count` adds
-what it counted and the bound it broke after the error, such as `412 lines, max 200`. `eval`
+can count differently, so the cut can fall elsewhere. A `count` adds each bound it broke after the
+error, with what it counted, such as `412 lines, max 200`, and joins several with `; `, in the
+order `lines`, `words`, `chars`, `mentions`, such as `412 lines, max 200; 9000 words, max 5000`.
+`eval`
 prints each eval that does not match or has warnings, ending the line with `, <n> warning(s)`,
 one per file and assertion. Exit codes: `0` clean or only warnings, `1` a
 failing Test or an eval mismatch, `2` a setup error such as a missing key, no Tests, or an
