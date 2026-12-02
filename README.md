@@ -138,8 +138,8 @@ decision now reaches every commit. `npx agentests run` checks the whole reposito
 - **Engineered, not vibes.** "Is this on brand?" cannot be grepped and is too broad to ask a model
   reliably. agentests has your agent split it into narrow yes-or-no questions, with local text
   checks first. The text checks, the order of stages and the exit codes are deterministic.
-- **Fewer tokens, faster runs.** `glob` and `grep` run locally and cost nothing, so a model sees
-  only the lines, or whole files, they could not clear, one small question per call.
+- **Fewer tokens, faster runs.** `glob`, `grep` and `count` run locally and cost nothing, so a model
+  sees only the lines, or whole files, they could not clear, one small question per call.
 - **Proved on your own evals.** A compiled Test comes with its own cases and the outcome each must
   get. `eval` shows whether it holds before it blocks a single commit, and again when you change
   models.
@@ -256,8 +256,40 @@ assert:
     each: file
 ```
 
-A `select` picks the files a Test inspects: a file passes `glob` on its path, then `grep` and
-`decide` on its content, and a list inside one of them means any of its items. When the places a
+An assertion can `count` instead of asking the model, for rules about size and wording: `lines`,
+`words`, `chars` and `mentions`, each with `min`, `max` or `exactly`, whole numbers of 0 or more.
+Every unit given must keep its bounds. A line, or the whole file with `each: file`, that breaks one
+fails the assertion, whatever the thresholds, with no model call; the `description` is for the
+reader. `lines` leaves out a final line break, `words` leaves out punctuation, and `chars` counts
+what a reader sees as one character, an emoji or an accented letter included, line breaks left out.
+`mentions` counts the matches of a `word`, whole and in any case, or of a `pattern`, a regular
+expression as written; a list is counted together. An assertion with a `count` takes no `grep`, and
+`count.lines` needs `each: file`. This covers Vale's `existence` (`max: 0`), `occurrence` (`min` and
+`max`) and `repetition` (a backreference pattern such as `'\b(\w+)\s+\1\b'` with `max: 0`):
+
+```yaml
+assert:
+  - id: readme-length
+    description: The README stays between 20 and 200 lines.
+    error: Keep the README between 20 and 200 lines; move detail into docs/.
+    each: file
+    count:
+      lines: { min: 20, max: 200 }
+  - id: readme-line-width
+    description: No README line is longer than 120 characters.
+    error: Wrap the line at 120 characters.
+    count:
+      chars: { max: 120 }
+  - id: few-todos
+    description: A file holds at most three TODO markers.
+    error: Resolve or ticket the TODOs; at most three per file.
+    each: file
+    count:
+      mentions: { word: TODO, max: 3 }
+```
+
+A `select` picks the files a Test inspects: a file passes `glob` on its path, then `grep`, `count`
+and `decide` on its content, and a list inside `glob`, `grep` or `decide` means any of its items. When the places a
 rule covers need different filters, `select` can be a list of selectors instead, each with its own
 `id` and filters. A file is inspected when at least one selector selects it, and once however many
 do. Each `id` is lowercase kebab-case and unique among the Test's selectors; nothing reads it yet.
@@ -271,12 +303,12 @@ select:
     glob: 'emails/**/*.md'
 ```
 
-`glob` and `grep` of every selector run first, so a selector without `decide` that keeps a file
-spares every `decide`. The `decide` of the other selectors then runs in list order until one keeps
+`glob`, `grep` and `count` of every selector run first, so a selector without `decide` that keeps a
+file spares every `decide`. The `decide` of the other selectors then runs in list order until one keeps
 the file, and a `decide` several selectors share is asked once. Each criterion of a `decide` is its
 own model call, so a `decide` written as a list of three questions costs three. A file costs at most
-one model call per criterion of each distinct `decide` among the selectors whose `glob` and `grep`
-it passes.
+one model call per criterion of each distinct `decide` among the selectors whose `glob`, `grep` and
+`count` it passes.
 
 `agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
 a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
