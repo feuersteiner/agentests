@@ -16,14 +16,14 @@ export const LOOK = 'Look at the files it covers in this repository, and those j
 
 /** Compile prompt. */
 export const LIST_PROPERTIES =
-	'Under each obligation the rule states, list the properties that show it kept or broken, one for each part that could fail on its own; each becomes one assertion, so no obligation is dropped. Note each exception and legitimate alternative the rule allows, which must still pass.';
+	'Under each obligation the rule states, list the properties that show it kept or broken, one for each part that could fail on its own; each becomes one assertion, so no obligation is dropped. Note each exception and legitimate alternative the rule allows, which must never fail.';
 
 /** Compile prompt. */
 export const WRITE_TEST_YAML = 'Write `test.yaml` as described below, revising one that exists.';
 
 /** Compile prompt. */
 export const WRITE_EVALS =
-	'Write evals: for each assertion a `fail` that breaks that assertion alone, a `pass`, a `pass` for each exception and legitimate alternative, a `skip`, and one per edge case.';
+	'Write evals: for each assertion one that breaks that assertion alone, expecting `fail`, or with a `gate`, `pass` with a warning unless one of its conditions holds on it; with a `gate`, a `fail` for each of its conditions; a `pass`; one for each exception and legitimate alternative, expecting `pass`, or `skip` when `select` leaves it out and the eval holds nothing else it selects; a `skip`; and one per edge case.';
 
 /** Compile prompt. */
 export const toValidate = (id: string): string =>
