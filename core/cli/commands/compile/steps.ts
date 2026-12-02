@@ -7,15 +7,23 @@ export const READ_RULE = 'Read the rule: what must hold, where, and its exceptio
 export const FIND_RULE =
 	"Find the rule in the person's request: what must hold, where, and its exceptions. Ask them what this repository cannot settle.";
 
+/** Compile prompt. */
+export const ONE_DOMAIN =
+	'Check that the rule stays in one domain, such as legal, marketing, or customer support. If it combines unrelated domains, write no Test that covers them all: report each domain as its own rule, for its own Test, and stop.';
+
 /** All prompts. */
 export const LOOK = 'Look at the files it covers in this repository, and those just outside.';
+
+/** Compile prompt. */
+export const LIST_PROPERTIES =
+	'Under each obligation the rule states, list the properties that show it kept or broken, one for each part that could fail on its own; each becomes one assertion, so no obligation is dropped. Note each exception and legitimate alternative the rule allows, which must still pass.';
 
 /** Compile prompt. */
 export const WRITE_TEST_YAML = 'Write `test.yaml` as described below, revising one that exists.';
 
 /** Compile prompt. */
 export const WRITE_EVALS =
-	'Write evals: a `fail` per assertion, a `pass`, a `skip`, and one per edge case.';
+	'Write evals: for each assertion a `fail` that breaks that assertion alone, a `pass`, a `pass` for each exception and legitimate alternative, a `skip`, and one per edge case.';
 
 /** Compile prompt. */
 export const toValidate = (id: string): string =>
@@ -26,7 +34,8 @@ export const toEval = (id: string): string =>
 	`Run \`npx agentests eval ${id}\` until every eval matches. On a mismatch, fix \`test.yaml\` or an eval that contradicts the rule, never an expected outcome or the config just to match.`;
 
 /** Compile prompt. */
-export const REPORT = 'Report what you wrote and what `test.yaml` cannot express.';
+export const REPORT =
+	'Report what you wrote, the assertions that check each obligation of the rule, and what `test.yaml` cannot express.';
 
 /** New-Test prompt; `id` is the placeholder the later steps use. */
 export const toName = (id: string): string =>
@@ -38,7 +47,7 @@ export const toReadFolder = (id: string): string =>
 
 /** Rule prompts. */
 export const toWriteTestMd = (id: string): string =>
-	`Write \`${toTestFolder(id)}/TEST.md\` (format below) with one rule. Each other rule is its own Test: run \`npx agentests compile\` again afterwards.`;
+	`Write \`${toTestFolder(id)}/TEST.md\` (format below) with one rule, in one domain. Each other rule, and each part of the request in another domain, such as legal, marketing, or customer support, is its own Test: run \`npx agentests compile\` again afterwards.`;
 
 /** Rule prompts. */
 export const toCompile = (id: string): string =>

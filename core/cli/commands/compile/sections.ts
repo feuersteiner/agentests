@@ -155,13 +155,25 @@ export const RUN = [
 	"So `grep` only narrows the model to suspect content: `grep: 'MIT License'` would send only the files that have the header. To require content, leave `grep` out and write `each: file`, since no single line holds what is missing."
 ].join('\n');
 
-/** What the decision model is good at, how to split a rule for it, and what calls cost. */
+/** What the decision model is good at, how to split a rule for it into one domain and one property per assertion, how to write a `description`, where an exception goes, when to change the thresholds, and what calls cost. */
 export const CRITERIA = [
-	'## One thing per assertion',
+	'## One property per assertion',
 	'',
-	'The decision model is a small, fast classifier that answers one yes-or-no question: does the source satisfy the `description`? It sees only that statement and one line, or one source\'s whole content with `each: file`, and it judges one observable thing well and a fuzzy concept badly. So do not ask whether a response "reveals internals": ask about each signal separately, one thing per assertion, as the example does.',
+	'The decision model is a small, fast classifier that answers one yes-or-no question: does the source satisfy the `description`? It sees only that statement and one line, or one source\'s whole content with `each: file`, and it judges one observable thing well and a fuzzy concept badly. So do not ask whether a response "reveals internals": ask about each signal separately, one property per assertion, as the example does.',
 	'',
-	"Conditions that must all hold are one assertion each: any one failing is a finding with that assertion's `error`. An exception goes in `select`, in the `grep` that gates the model, or in its own narrower assertion, not in a clause added to another.",
+	'A Test checks one domain through many small questions: as many assertions as the rule has properties that could fail on their own, never a few broad ones. When the person asks for a number of assertions, reach it with distinct properties, never with a repeated check, padding, or several conditions in one assertion.',
+	'',
+	'Write each `description` so that:',
+	'',
+	'- it states one property: if two parts could fail independently, split them, so "The reply approves the refund and submits it." becomes two assertions, and each failure is its own finding with its own `error`;',
+	'- it names the subject and what it must or must not hold, such as "No response includes a stack trace.", not "The response is safe.";',
+	'- it is one short sentence, worded like the other descriptions of the Test, with no double negative, and when the line between passing and failing is subtle, it says what counts and what does not;',
+	'- it stands alone: the model sees neither the rule nor the other assertions, so it states any fact the judgment needs, such as the number of days a refund may take, and never refers to another assertion;',
+	'- it asks about meaning: the model does not count, compute, or compare dates reliably, so write a `count` for a count, and say in your report when the rule needs arithmetic or a date comparison.',
+	'',
+	"Conditions that must all hold are one assertion each: any one failing is a finding with that assertion's `error`, which says what to change. An exception or a legitimate alternative the rule allows must still pass: put it in `select` or in the `grep` that gates the model when they can express it, else in a sentence of the `description` of each assertion it applies to.",
+	'',
+	'Keep the default `thresholds` unless the cost of a wrong verdict calls for others, and never move them to make one eval match.',
 	'',
 	'A `description` states the condition for passing; a `decide` in `select`, the condition for being selected. `glob`, `grep`, and `count` are local and free, but each assertion without a `count` costs one model call per line reaching it with `each: line`, and one per source with `each: file`, so every split adds calls. A `decide` in `select` costs one model call per criterion, one for text and one per item for a list, for each source that passes the `glob`, `grep`, and `count` of its selector, at most: none when a selector without `decide` keeps the source, the others asked in list order until one keeps it, and a `decide` several selectors share asked once. Narrow with `select`, and put a broad `grep` for the forbidden content ahead of the model, which clears its false alarms; without a `grep`, `each: line` calls the model once for every line that is not blank.'
 ].join('\n');

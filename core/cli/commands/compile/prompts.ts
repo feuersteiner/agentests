@@ -11,7 +11,9 @@ export const toCompilePrompt = (id: string, rule: string): string =>
 		section.toQuote(id, rule),
 		section.toSteps([
 			step.READ_RULE,
+			step.ONE_DOMAIN,
 			step.LOOK,
+			step.LIST_PROPERTIES,
 			step.WRITE_TEST_YAML,
 			step.WRITE_EVALS,
 			step.toValidate(id),

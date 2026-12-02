@@ -163,9 +163,50 @@ describe('compile prompts', () => {
 		const prompt = toCompilePrompt('user-text-french', RULE);
 		expect(prompt).toContain('# Compile the agentests Test `user-text-french`');
 		const steps = toStepLines(prompt);
-		expect(steps.map((line) => line.split('.')[0])).toEqual(['1', '2', '3', '4', '5', '6', '7']);
-		expect(steps[4]).toContain('`npx agentests validate user-text-french`');
-		expect(steps[5]).toContain('`npx agentests eval user-text-french`');
+		expect(steps.map((line) => line.split('.')[0])).toEqual([
+			'1',
+			'2',
+			'3',
+			'4',
+			'5',
+			'6',
+			'7',
+			'8',
+			'9'
+		]);
+		expect(steps[6]).toContain('`npx agentests validate user-text-french`');
+		expect(steps[7]).toContain('`npx agentests eval user-text-french`');
+	});
+
+	test('toCompilePrompt has the agent keep the rule in one domain and split it into properties before writing test.yaml', () => {
+		const steps = toStepLines(toCompilePrompt('no-todo', RULE));
+		expect(steps[1]).toContain('Check that the rule stays in one domain');
+		expect(steps[1]).toContain('write no Test that covers them all');
+		expect(steps[3]).toContain('one for each part that could fail on its own');
+		expect(steps[3]).toContain('so no obligation is dropped');
+		expect(steps[3]).toContain('Note each exception and legitimate alternative');
+		expect(steps[4]).toContain('Write `test.yaml`');
+		expect(steps[5]).toContain('a `fail` that breaks that assertion alone');
+		expect(steps[5]).toContain('a `pass` for each exception and legitimate alternative');
+		expect(steps[8]).toContain('the assertions that check each obligation of the rule');
+	});
+
+	test('toCompilePrompt teaches one property per assertion and a description that is concrete, short, and stands alone', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain('## One property per assertion');
+		expect(prompt).toContain('A Test checks one domain through many small questions');
+		expect(prompt).toContain('never with a repeated check, padding, or several conditions in one');
+		expect(prompt).toContain('if two parts could fail independently, split them');
+		expect(prompt).toContain('it names the subject and what it must or must not hold');
+		expect(prompt).toContain('with no double negative');
+		expect(prompt).toContain('the model sees neither the rule nor the other assertions');
+		expect(prompt).toContain('never refers to another assertion');
+		expect(prompt).toContain('the model does not count, compute, or compare dates reliably');
+		expect(prompt).toContain(
+			'else in a sentence of the `description` of each assertion it applies to'
+		);
+		expect(prompt).not.toContain('in its own narrower assertion');
+		expect(prompt).toContain('never move them to make one eval match');
 	});
 
 	test('toRulePrompt names the id, its TEST.md, and the compile command for it', () => {
@@ -174,6 +215,7 @@ describe('compile prompts', () => {
 		expect(prompt).toContain('`.agents/tests/user-text-french/TEST.md` is missing or blank');
 		const steps = toStepLines(prompt);
 		expect(steps.map((line) => line.split('.')[0])).toEqual(['1', '2', '3', '4', '5']);
+		expect(steps[3]).toContain('with one rule, in one domain');
 		expect(steps[4]).toContain('`npx agentests compile user-text-french`');
 	});
 
@@ -183,6 +225,7 @@ describe('compile prompts', () => {
 		expect(steps.map((line) => line.split('.')[0])).toEqual(['1', '2', '3', '4', '5']);
 		expect(steps[2]).toContain('Choose an id, `<id>` below');
 		expect(steps[3]).toContain('`.agents/tests/<id>/TEST.md`');
+		expect(steps[3]).toContain('each part of the request in another domain');
 		expect(steps[4]).toContain('`npx agentests compile <id>`');
 	});
 
