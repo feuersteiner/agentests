@@ -1,5 +1,6 @@
 import type { AgentTestFinding, AgentTestFindingOutcome } from '../assert/types.ts';
 import type { Source } from '../sources/index.ts';
+import type { AgentTestLogListener } from '../types.ts';
 import type {
 	AgentTestGate,
 	AgentTestGateCondition,
@@ -61,8 +62,10 @@ const settle = (findings: AgentTestFinding[], fails: boolean): AgentTestFinding[
 	}));
 };
 
-/** Combines a Test's assertion outcomes into its result. */
+/** Combines a Test's assertion outcomes into its result, giving `onLog` its progress line. */
 export class GateOrchestrator {
+	constructor(private readonly onLog: AgentTestLogListener = () => undefined) {}
+
 	/** Whether the Test fails, which is when its gate, or one failing assertion without a gate, holds for at least one source, and its findings, in their order, settled by the gate. */
 	public readonly run = (
 		gate: AgentTestGate | undefined,
@@ -80,7 +83,7 @@ export class GateOrchestrator {
 			return { fails, findings: settle(own, fails) };
 		});
 		const failing = settled.filter(({ fails }) => fails).length;
-		if (gate) console.log(`The gate fails ${failing} of ${bySource.size} source(s) with findings`);
+		if (gate) this.onLog(`The gate fails ${failing} of ${bySource.size} source(s) with findings`);
 		return { failed: failing > 0, findings: settled.flatMap((source) => source.findings) };
 	};
 }

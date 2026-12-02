@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { StubAgentests } from '../helpers/agentests.ts';
 import { stubEngines } from '../helpers/engines.ts';
 import { testFolder, toYaml, validConfig, validTest } from '../helpers/fixtures.ts';
@@ -725,5 +725,80 @@ describe('Agentests.run with an ignore marker', () => {
 				])
 			).toEqual([['src/b.ts', 'no-todo', 'warn']]);
 		});
+	});
+});
+
+describe('Agentests.run progress lines', () => {
+	/** A gated Test over three sources: one meets the gate, one does not, one holds the marker. */
+	const files = {
+		...testFolder(gated('fail')),
+		'src/a.ts': '// TODO FIXME\n',
+		'src/b.ts': '// TODO\n',
+		'src/c.ts': '// TODO\n// ignore-agentests-gated\n'
+	};
+
+	/** The lines each stage gives, before the failures, which come as each source and assertion finishes. */
+	const BEFORE = [
+		'Scoping all sources',
+		'4 source(s) in scope',
+		'Test gated',
+		'Selecting among 4 source(s)',
+		'src/a.ts has been selected',
+		'src/b.ts has been selected',
+		'src/c.ts has been ignored by ignore-agentests-gated',
+		'2 of 4 source(s) selected',
+		'Asserting 2 source(s) against 2 assertion(s)'
+	];
+
+	/** The lines after the failures: the assert count, then the gate's line. */
+	const AFTER = [
+		'2 of 2 source(s) failed, 0 more only warned',
+		'The gate fails 1 of 2 source(s) with findings'
+	];
+
+	/** The failures, in no fixed order. */
+	const FAILURES = [
+		'src/a.ts has failed no-todo',
+		'src/a.ts has failed no-fixme',
+		'src/b.ts has failed no-todo'
+	];
+
+	test('gives each stage’s lines to the log listener only, and prints nothing itself, with or without one', async () => {
+		const print = spyOn(console, 'log');
+		try {
+			await inTempRepo(files, async () => {
+				const lines: string[] = [];
+				const silent = await new StubAgentests(validConfig(), FAILING).run({ kind: 'all' });
+				const logged = await new StubAgentests(validConfig(), FAILING, (line) => {
+					lines.push(line);
+				}).run({ kind: 'all' });
+				const outcomes = (results: AgentTestResult[]) =>
+					results.map(({ failed, findings }) => ({
+						failed,
+						findings: findings.map(({ source, assertion, outcome }) => [
+							source.path,
+							assertion.id,
+							outcome
+						])
+					}));
+				expect(outcomes(logged)).toEqual(outcomes(silent));
+				expect(outcomes(logged)).toEqual([
+					{
+						failed: true,
+						findings: [
+							['src/a.ts', 'no-todo', 'fail'],
+							['src/a.ts', 'no-fixme', 'fail'],
+							['src/b.ts', 'no-todo', 'warn']
+						]
+					}
+				]);
+				expect(lines.slice(0, BEFORE.length)).toEqual(BEFORE);
+				expect(lines.slice(-AFTER.length)).toEqual(AFTER);
+				expect(lines.slice(BEFORE.length, -AFTER.length).sort()).toEqual([...FAILURES].sort());
+			});
+			expect(print).not.toHaveBeenCalled();
+		} finally {
+			print.mockRestore();
+		}
 	});
 });

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { StubAgentests } from '../helpers/agentests.ts';
 import { testFolder, validConfig, validTest } from '../helpers/fixtures.ts';
 import { inTempDir } from '../helpers/temp.ts';
@@ -113,6 +113,54 @@ describe('Agentests.eval', () => {
 				['src/a.ts', 'warn']
 			]);
 		});
+	});
+
+	test('gives its progress lines to the log listener only, and prints nothing itself, with or without one', async () => {
+		const files = testFolder(validTest(), {
+			borderline: { expect: 'pass', files: { 'src/a.ts': '// TODO' } },
+			wrong: { expect: 'pass', files: { 'src/a.ts': 'ok', 'src/b.ts': '// TODO' } }
+		});
+		const print = spyOn(console, 'log');
+		try {
+			await inTempDir(files, async () => {
+				const lines: string[] = [];
+				const borderline = { decide: async () => 0.5 };
+				const silent = await new StubAgentests(validConfig(), borderline).eval();
+				const logged = await new StubAgentests(validConfig(), borderline, (line) => {
+					lines.push(line);
+				}).eval();
+				const evals = (results: typeof silent) =>
+					results.flatMap((result) => result.evals.map(summarize));
+				expect(evals(logged)).toEqual(evals(silent));
+				expect(lines).toEqual([
+					'Test no-todo',
+					'Eval borderline',
+					'Scoping sources in .agents/tests/no-todo/evals/borderline',
+					'3 source(s) in scope',
+					'Selecting among 2 source(s)',
+					'src/a.ts has been selected',
+					'1 of 2 source(s) selected',
+					'Asserting 1 source(s) against 1 assertion(s)',
+					'src/a.ts has warned on no-todo',
+					'0 of 1 source(s) failed, 1 more only warned',
+					'✓ Expected pass, got pass, 1 warning(s)',
+					'Eval wrong',
+					'Scoping sources in .agents/tests/no-todo/evals/wrong',
+					'4 source(s) in scope',
+					'Selecting among 3 source(s)',
+					'src/a.ts has been selected',
+					'src/b.ts has been selected',
+					'2 of 3 source(s) selected',
+					'Asserting 2 source(s) against 1 assertion(s)',
+					'src/b.ts has warned on no-todo',
+					'0 of 2 source(s) failed, 1 more only warned',
+					'✓ Expected pass, got pass, 1 warning(s)'
+				]);
+			});
+			expect(print).not.toHaveBeenCalled();
+		} finally {
+			print.mockRestore();
+		}
 	});
 
 	test("gives fail where the Test's own thresholds make the same score a failure", async () => {

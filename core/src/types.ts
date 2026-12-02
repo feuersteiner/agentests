@@ -54,3 +54,6 @@ export const checkBounds = (
 
 /** Bounds on one count: at least one of `min`, `max`, and `exactly`, with `exactly` alone and `min` not above `max`. */
 export const BoundsSchema = z.strictObject(boundFields).superRefine(checkBounds);
+
+/** Receives each progress line the orchestrators and `Agentests` give as they work, such as `src/a.ts has been selected`; without one, the library prints nothing. */
+export type AgentTestLogListener = (line: string) => void;

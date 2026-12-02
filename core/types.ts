@@ -1,4 +1,4 @@
-export type { AgentTestBounds, AgentTestParam } from './src/types.ts';
+export type { AgentTestBounds, AgentTestLogListener, AgentTestParam } from './src/types.ts';
 export type {
 	AgentTestConfig,
 	AgentTestDefinition,

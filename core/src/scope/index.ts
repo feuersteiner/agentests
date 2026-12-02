@@ -4,6 +4,7 @@ import { join, posix, sep } from 'node:path';
 import { Minimatch } from 'minimatch';
 import { DirectorySource, FileSource } from '../sources/index.ts';
 import type { Source } from '../sources/index.ts';
+import type { AgentTestLogListener } from '../types.ts';
 import type { AgentTestScope } from './types.ts';
 
 /** Changed paths below the working directory and relative to it, without deletions. */
@@ -15,23 +16,26 @@ const UNTRACKED = ['ls-files', '--others', '--exclude-standard', '-z'];
 /** How `ignore` globs match: dotfiles included, forward slashes only. */
 const IGNORE_OPTIONS = { dot: true, platform: 'linux' } as const;
 
-/** Builds the list of sources a run looks at. */
+/** Builds the list of sources a run looks at, giving `onLog` its progress lines. */
 export class ScopeOrchestrator {
 	private readonly globs: Minimatch[];
 
-	constructor(private readonly ignore: string[]) {
+	constructor(
+		private readonly ignore: string[],
+		private readonly onLog: AgentTestLogListener = () => undefined
+	) {
 		this.globs = this.ignore.map((pattern) => new Minimatch(pattern, IGNORE_OPTIONS));
 	}
 
 	/** Every file Git lists for the scope that counts, and its ancestor directories, sorted by path. */
 	public readonly run = (scope: AgentTestScope): Source[] => {
-		console.log(`Scoping ${scope.kind} sources`);
+		this.onLog(`Scoping ${scope.kind} sources`);
 		return this.toSources(this.listFiles(scope), '.');
 	};
 
 	/** Every file under `folder` that counts, and its ancestor directories, sorted by path, with `folder` as the repository root; needs no Git; nothing behind a directory symlink counts. */
 	public readonly runFolder = (folder: string): Source[] => {
-		console.log(`Scoping sources in ${folder}`);
+		this.onLog(`Scoping sources in ${folder}`);
 		const paths = readdirSync(folder, { recursive: true, encoding: 'utf8' });
 		return this.toSources(
 			paths.map((path) => path.split(sep).join(posix.sep)),
@@ -46,7 +50,7 @@ export class ScopeOrchestrator {
 		const sources = all.map((path) =>
 			files.has(path) ? new FileSource(path, root) : new DirectorySource(path, root)
 		);
-		console.log(`${sources.length} source(s) in scope`);
+		this.onLog(`${sources.length} source(s) in scope`);
 		return sources;
 	};
 

@@ -83,8 +83,11 @@ describe('agentests eval', () => {
 				expect(result.lines.filter((line) => line.startsWith('no-todo/'))).toEqual([
 					'no-todo/borderline  expected pass, got pass, 1 warning(s)'
 				]);
-				expect(result.lines).toContain('✓ Expected pass, got pass, 1 warning(s)');
+				expect(result.lines).not.toContain('✓ Expected pass, got pass, 1 warning(s)');
 				expect(result.lines.at(-1)).toBe('2 of 2 eval(s) match.');
+				const verbose = runCli(['eval', '--verbose'], { cwd: dir, env: KEYS });
+				expect(verbose.lines).toContain('✓ Expected pass, got pass, 1 warning(s)');
+				expect(verbose.lines.at(-1)).toBe('2 of 2 eval(s) match.');
 			})
 		);
 	});
@@ -124,8 +127,9 @@ describe('agentests eval', () => {
 			...testFolder(noFixme, mismatching)
 		};
 		await inTempDir(files, (dir) => {
-			const result = runCli(['eval', 'no-todo'], { cwd: dir, env: KEYS });
+			const result = runCli(['eval', 'no-todo', '--verbose'], { cwd: dir, env: KEYS });
 			expect(result.exitCode).toBe(0);
+			expect(result.lines).toContain('Test no-todo');
 			expect(result.lines).not.toContain('Test no-fixme');
 			expect(result.lines.at(-1)).toBe('1 of 1 eval(s) match.');
 		});
@@ -321,12 +325,15 @@ describe('agentests eval with an ignore marker', () => {
 		files: { 'src/a.ts': '// TODO\n// ignore-agentests-no-todo\n' }
 	};
 
-	test('exits 0 when an eval whose only file holds the marker of the Test expects skip, without reaching the unreachable model', async () => {
+	test('exits 0 when an eval whose only file holds the marker of the Test expects skip, without reaching the unreachable model, printing the ignored line under --verbose', async () => {
 		await inTempDir({ ...configFile(), ...testFolder(validTest(), { ignored }) }, (dir) => {
-			const result = runCli(['eval'], { cwd: dir, env: KEYS });
+			const result = runCli(['eval', '--verbose'], { cwd: dir, env: KEYS });
 			expect(result.exitCode).toBe(0);
 			expect(result.lines).toContain('src/a.ts has been ignored by ignore-agentests-no-todo');
 			expect(result.lines.at(-1)).toBe('1 of 1 eval(s) match.');
+			const plain = runCli(['eval'], { cwd: dir, env: KEYS });
+			expect(plain.exitCode).toBe(0);
+			expect(plain.lines).toEqual(['1 of 1 eval(s) match.']);
 		});
 	});
 
@@ -365,16 +372,22 @@ describe('agentests eval with an ignore marker and folders', () => {
 			'src/sub/a.ts',
 			'pass'
 		]
-	])('%s, printing the ignored line', async (_, definition, path, actual) => {
+	])('%s, printing the ignored line under --verbose', async (_, definition, path, actual) => {
 		const evals = { only: { expect: 'skip' as const, files: { [path]: MARKED } } };
 		await inTempDir({ ...configFile(), ...testFolder(definition, evals) }, (dir) => {
-			const result = runCli(['eval'], { cwd: dir, env: KEYS });
+			const result = runCli(['eval', '--verbose'], { cwd: dir, env: KEYS });
 			expect(result.lines).toContain(`${path} has been ignored by ignore-agentests-no-todo`);
 			expect(result.lines).toContain(
 				`${actual === 'skip' ? '✓' : '✗'} Expected skip, got ${actual}`
 			);
 			expect(result.exitCode).toBe(actual === 'skip' ? 0 : 1);
 			expect(result.stderr).toBe('');
+			const plain = runCli(['eval'], { cwd: dir, env: KEYS });
+			expect(plain.lines).toEqual([
+				...(actual === 'skip' ? [] : [`no-todo/only  expected skip, got ${actual}`]),
+				`${actual === 'skip' ? 1 : 0} of 1 eval(s) match.`
+			]);
+			expect(plain.exitCode).toBe(result.exitCode);
 		});
 	});
 });
@@ -426,6 +439,111 @@ describe('agentests eval --report', () => {
 			expect(result.exitCode).toBe(0);
 			expect(result.stdout).toContain('--report');
 			expect(result.stdout).toContain('Print the model calls and tokens used.');
+		});
+	});
+});
+
+describe('agentests eval --verbose', () => {
+	/** Each answer's usage, which makes the decisions stub answer concurrent requests out of request order. */
+	const usage = { input_tokens: 50, output_tokens: 3 };
+
+	/** Evals of `no-todo`: `dirty` with two failing files, judged at once, and `wrong`, a mismatch. */
+	const EVALS = {
+		clean: MATCHING.clean,
+		dirty: {
+			expect: 'fail' as const,
+			files: { 'src/a.ts': '// TODO: a\n', 'src/b.ts': '// TODO: b\n' }
+		},
+		empty: MATCHING.empty,
+		wrong: { expect: 'pass' as const, files: { 'src/a.ts': '// TODO\n' } }
+	};
+
+	/** What the eval prints by default: the mismatch, then the count line. */
+	const RESULTS = ['no-todo/wrong  expected pass, got fail', '3 of 4 eval(s) match.'];
+
+	/** The scope lines of one eval folder holding `count` sources besides its `eval.yaml`. */
+	const scoping = (id: string, count: number): string[] => [
+		`Eval ${id}`,
+		`Scoping sources in .agents/tests/no-todo/evals/${id}`,
+		`${count + 1} source(s) in scope`,
+		`Selecting among ${count} source(s)`
+	];
+
+	/** The progress lines the eval printed before `--verbose`, before its result lines; the two failures of `dirty` print as their files finish. */
+	const PROGRESS = [
+		'Test no-todo',
+		...scoping('clean', 2),
+		'src/a.ts has been selected',
+		'1 of 2 source(s) selected',
+		'Asserting 1 source(s) against 1 assertion(s)',
+		'0 of 1 source(s) failed, 0 more only warned',
+		'✓ Expected pass, got pass',
+		...scoping('dirty', 3),
+		'src/a.ts has been selected',
+		'src/b.ts has been selected',
+		'2 of 3 source(s) selected',
+		'Asserting 2 source(s) against 1 assertion(s)',
+		'src/a.ts has failed no-todo',
+		'src/b.ts has failed no-todo',
+		'2 of 2 source(s) failed, 0 more only warned',
+		'✓ Expected fail, got fail',
+		...scoping('empty', 1),
+		'0 of 1 source(s) selected',
+		'✓ Expected skip, got skip',
+		...scoping('wrong', 2),
+		'src/a.ts has been selected',
+		'1 of 2 source(s) selected',
+		'Asserting 1 source(s) against 1 assertion(s)',
+		'src/a.ts has failed no-todo',
+		'1 of 1 source(s) failed, 0 more only warned',
+		'✗ Expected pass, got fail'
+	];
+
+	/** One eval of `args` with a decisions stub failing everything, answering in request order, or out of it given `answers`. */
+	const evalWith = (args: string[], answers?: typeof usage): Promise<ReturnType<typeof runCli>> =>
+		inDecisionServer(
+			0,
+			(url) =>
+				inTempDir({ ...configAt(url), ...testFolder(validTest(), EVALS) }, (dir) =>
+					runCli(args, { cwd: dir, env: KEYS })
+				),
+			answers
+		);
+
+	test('without it, prints exactly the mismatch and the count line, the same bytes whether the model answers in request order or out of it', async () => {
+		for (const answers of [undefined, usage, undefined, usage]) {
+			const result = await evalWith(['eval'], answers);
+			expect(result.stdout).toBe(`${RESULTS.join('\n')}\n`);
+			expect(result.stderr).toBe('');
+			expect(result.exitCode).toBe(1);
+		}
+	});
+
+	test('with it, prints the progress lines the eval printed before the flag, then the same result lines, with the same exit code', async () => {
+		for (const answers of [undefined, usage]) {
+			const result = await evalWith(['eval', '--verbose'], answers);
+			expect(result.lines.slice(-RESULTS.length)).toEqual(RESULTS);
+			expect(result.lines.slice(0, 15)).toEqual(PROGRESS.slice(0, 15));
+			expect(result.lines.slice(0, -RESULTS.length).sort()).toEqual([...PROGRESS].sort());
+			expect(result.stderr).toBe('');
+			expect(result.exitCode).toBe(1);
+		}
+	});
+
+	test('with --report, the Report line still comes last', async () => {
+		const result = await evalWith(['eval', '--verbose', '--report'], usage);
+		expect(result.lines.slice(-RESULTS.length - 1)).toEqual([
+			...RESULTS,
+			'Report: 3 model call(s), 150 input token(s), 9 output token(s).'
+		]);
+		expect(result.lines).toHaveLength(PROGRESS.length + RESULTS.length + 1);
+	});
+
+	test('eval --help names --verbose', async () => {
+		await inTempDir({}, (dir) => {
+			const result = runCli(['eval', '--help'], { cwd: dir });
+			expect(result.exitCode).toBe(0);
+			expect(result.stdout).toContain('--verbose  Also print progress lines as it works.');
 		});
 	});
 });
