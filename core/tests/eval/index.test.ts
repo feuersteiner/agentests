@@ -276,3 +276,37 @@ describe('EvalOrchestrator with a gate', () => {
 		expect(result.findings.map(({ outcome }) => outcome)).toEqual(outcomes);
 	});
 });
+
+describe('EvalOrchestrator with several selectors', () => {
+	/** `no-todo` selecting the TypeScript files under `src/` or under `lib/`, the two overlapping on `lib/shared/`. */
+	const twoSelectors = validTest({
+		select: [
+			{ id: 'sources', glob: ['src/**/*.ts', 'lib/shared/**/*.ts'] },
+			{ id: 'library', glob: 'lib/**/*.ts' }
+		]
+	});
+
+	test('actual is skip when no selector selects anything, and the assert engines are never called', async () => {
+		const { result, calls } = await runEval(
+			{ 'README.md': 'TODO\n', 'docs/a.ts': 'TODO\n' },
+			{ test: twoSelectors, expected: 'skip' }
+		);
+		expect(result.actual).toBe('skip');
+		expect(result.matches).toBe(true);
+		expect(calls.filter((call) => call.engine !== 'glob')).toEqual([]);
+	});
+
+	test('a source either selector selects is asserted, once even when both select it', async () => {
+		const { result, calls } = await runEval(
+			{ 'lib/a.ts': '// TODO\n', 'lib/shared/b.ts': '// TODO\n', 'src/c.ts': '// TODO\n' },
+			{ test: twoSelectors, expected: 'fail' }
+		);
+		expect(result.actual).toBe('fail');
+		expect(toPairs(result)).toEqual([
+			['lib/a.ts', 'no-todo'],
+			['lib/shared/b.ts', 'no-todo'],
+			['src/c.ts', 'no-todo']
+		]);
+		expect(inputsOf(calls, 'decide')).toEqual(['// TODO\n', '// TODO\n', '// TODO\n']);
+	});
+});

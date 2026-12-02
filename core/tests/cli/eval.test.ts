@@ -260,3 +260,25 @@ describe('agentests eval with a gate', () => {
 		expect(result.lines.at(-1)).toBe('0 of 1 eval(s) match.');
 	});
 });
+
+describe('agentests eval with several selectors', () => {
+	test('exits 0 when the evals match: skip where no selector selects, fail and pass on what either selects', async () => {
+		const selected = validTest({
+			select: [
+				{ id: 'sources', glob: 'src/**/*.ts' },
+				{ id: 'scripts', glob: 'scripts/**/*.sh' }
+			]
+		});
+		const evals = {
+			...MATCHING,
+			script: { expect: 'fail' as const, files: { 'scripts/a.sh': '# TODO: finish\n' } }
+		};
+		await inDecisionServer(0, (url) =>
+			inTempDir({ ...configAt(url), ...testFolder(selected, evals) }, (dir) => {
+				const result = runCli(['eval'], { cwd: dir, env: KEYS });
+				expect(result.exitCode).toBe(0);
+				expect(result.lines.at(-1)).toBe('4 of 4 eval(s) match.');
+			})
+		);
+	});
+});

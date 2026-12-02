@@ -296,3 +296,51 @@ describe('Agentests.eval with each', () => {
 		);
 	});
 });
+
+describe('Agentests.eval with several selectors', () => {
+	/** `no-todo` selecting the TypeScript files under `src/` or the scripts under `scripts/`. */
+	const twoSelectors = validTest({
+		select: [
+			{ id: 'sources', glob: 'src/**/*.ts' },
+			{ id: 'scripts', glob: 'scripts/**/*.sh' }
+		]
+	});
+
+	test('gives skip when no selector selects anything, and fail or pass on what either selects', async () => {
+		const files = testFolder(twoSelectors, {
+			docs: { expect: 'skip', files: { 'docs/a.md': '// TODO' } },
+			script: { expect: 'fail', files: { 'scripts/a.sh': '# TODO' } },
+			source: { expect: 'fail', files: { 'src/a.ts': '// TODO' } },
+			clean: { expect: 'pass', files: { 'scripts/a.sh': 'echo', 'src/a.ts': 'ok' } }
+		});
+		await inTempDir(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).eval();
+			expect(result!.evals.map(summarize)).toEqual([
+				{
+					eval: { id: 'clean', root: '.agents/tests/no-todo/evals/clean', expect: 'pass' },
+					actual: 'pass',
+					matches: true,
+					findings: []
+				},
+				{
+					eval: { id: 'docs', root: '.agents/tests/no-todo/evals/docs', expect: 'skip' },
+					actual: 'skip',
+					matches: true,
+					findings: []
+				},
+				{
+					eval: { id: 'script', root: '.agents/tests/no-todo/evals/script', expect: 'fail' },
+					actual: 'fail',
+					matches: true,
+					findings: [{ path: 'scripts/a.sh', assertion: 'no-todo' }]
+				},
+				{
+					eval: { id: 'source', root: '.agents/tests/no-todo/evals/source', expect: 'fail' },
+					actual: 'fail',
+					matches: true,
+					findings: [{ path: 'src/a.ts', assertion: 'no-todo' }]
+				}
+			]);
+		});
+	});
+});

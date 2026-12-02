@@ -365,3 +365,119 @@ describe('Agentests.run with each', () => {
 		);
 	});
 });
+
+/** `brand-voice` in test.yaml text with the two selectors of the issue, judging whole files. */
+const SEVERAL_SELECTORS = `version: 1
+id: brand-voice
+title: Brand voice
+description: Customer-facing copy promises no result.
+select:
+  - id: content
+    glob: 'content/**/*.md'
+  - id: emails
+    glob: 'emails/**/*.md'
+assert:
+  - id: no-guarantees
+    description: The text makes no promise of a result.
+    error: Describe the typical result, or link the terms.
+    grep: '[Gg]uarantee'
+    each: file
+`;
+
+/** The same Test with its select written as one map of filters, a list of globs. */
+const ONE_MAP = SEVERAL_SELECTORS.replace(
+	"  - id: content\n    glob: 'content/**/*.md'\n  - id: emails\n    glob: 'emails/**/*.md'\n",
+	"  glob: ['content/**/*.md', 'emails/**/*.md']\n"
+);
+
+/** Copy under both selectors and outside them, each file holding a guarantee. */
+const COPY = {
+	'content/pricing.md': 'Guaranteed results.',
+	'docs/notes.md': 'Guaranteed results.',
+	'emails/launch.md': 'Guaranteed results.'
+};
+
+describe('Agentests.run with several selectors', () => {
+	test('inspects the sources either selector selects, carrying each selector id on the loaded Test', async () => {
+		const files = { '.agents/tests/brand-voice/test.yaml': SEVERAL_SELECTORS, ...COPY };
+		await inTempRepo(files, async () => {
+			const results = await new StubAgentests(validConfig(), FAILING).run({ kind: 'all' });
+			expect(results[0]!.test.select).toEqual([
+				{ id: 'content', glob: 'content/**/*.md' },
+				{ id: 'emails', glob: 'emails/**/*.md' }
+			]);
+			expect(summarize(results)).toEqual([
+				{ id: 'brand-voice', paths: ['content/pricing.md', 'emails/launch.md'] }
+			]);
+		});
+	});
+
+	test('two selectors and the one map of globs they replace make the same findings and model calls', async () => {
+		const runWith = async (yaml: string) => {
+			const { engines, calls } = stubEngines({ decide: () => 0 });
+			const files = { '.agents/tests/brand-voice/test.yaml': yaml, ...COPY };
+			const results = await inTempRepo(files, () =>
+				new StubAgentests(validConfig(), { decide: engines.decide }).run({ kind: 'all' })
+			);
+			return { findings: summarize(results), calls };
+		};
+		const several = await runWith(SEVERAL_SELECTORS);
+		const map = await runWith(ONE_MAP);
+		expect(several.findings).toEqual(map.findings);
+		expect(several.calls).toEqual(map.calls);
+		expect(several.calls).toHaveLength(2);
+	});
+
+	test('a source two selectors select gets one finding and one model call per assertion', async () => {
+		const overlapping = SEVERAL_SELECTORS.replace(
+			'select:\n',
+			"select:\n  - id: launch\n    glob: 'emails/launch.md'\n"
+		);
+		const { engines, calls } = stubEngines({ decide: () => 0 });
+		const files = { '.agents/tests/brand-voice/test.yaml': overlapping, ...COPY };
+		await inTempRepo(files, async () => {
+			const results = await new StubAgentests(validConfig(), { decide: engines.decide }).run({
+				kind: 'all'
+			});
+			expect(summarize(results)).toEqual([
+				{ id: 'brand-voice', paths: ['content/pricing.md', 'emails/launch.md'] }
+			]);
+		});
+		expect(calls).toHaveLength(2);
+	});
+
+	test('a select decide in each of two selectors is asked only of the sources their globs keep, and stops at the first that selects', async () => {
+		const definition = validTest({
+			select: [
+				{ id: 'services', glob: 'src/**', decide: 'Is it a service?' },
+				{ id: 'scripts', glob: ['src/**', 'scripts/**'], decide: 'Is it a script?' }
+			],
+			assert: [{ id: 'is-good', description: 'Is it good?', error: 'Fix.', each: 'file' }]
+		});
+		const { engines, calls } = stubEngines({
+			decide: (input, criteria) =>
+				criteria === 'Is it a service?' ? Number(input === 'service') : Number(input !== 'bad')
+		});
+		const files = {
+			...testFolder(definition),
+			'docs/a.md': 'doc',
+			'scripts/b.ts': 'script',
+			'src/c.ts': 'service',
+			'src/d.ts': 'tool'
+		};
+		await inTempRepo(files, async () => {
+			const results = await new StubAgentests(validConfig(), { decide: engines.decide }).run({
+				kind: 'all'
+			});
+			expect(results[0]!.findings).toEqual([]);
+		});
+		const asked = (criteria: string): string[] =>
+			calls
+				.filter((call) => call.criteria === criteria)
+				.map(({ input }) => input)
+				.sort();
+		expect(asked('Is it a service?')).toEqual(['service', 'tool']);
+		expect(asked('Is it a script?')).toEqual(['script', 'tool']);
+		expect(asked('Is it good?')).toEqual(['script', 'service', 'tool']);
+	});
+});

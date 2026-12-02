@@ -256,6 +256,28 @@ assert:
     each: file
 ```
 
+A `select` picks the files a Test inspects: a file passes `glob` on its path, then `grep` and
+`decide` on its content, and a list inside one of them means any of its items. When the places a
+rule covers need different filters, `select` can be a list of selectors instead, each with its own
+`id` and filters. A file is inspected when at least one selector selects it, and once however many
+do. Each `id` is lowercase kebab-case and unique among the Test's selectors; nothing reads it yet.
+The single map, as in the example above, keeps working:
+
+```yaml
+select:
+  - id: content
+    glob: 'content/**/*.md'
+  - id: emails
+    glob: 'emails/**/*.md'
+```
+
+`glob` and `grep` of every selector run first, so a selector without `decide` that keeps a file
+spares every `decide`. The `decide` of the other selectors then runs in list order until one keeps
+the file, and a `decide` several selectors share is asked once. Each criterion of a `decide` is its
+own model call, so a `decide` written as a list of three questions costs three. A file costs at most
+one model call per criterion of each distinct `decide` among the selectors whose `glob` and `grep`
+it passes.
+
 `agentests.config.yaml` names the `decision` model, which judges each assertion's `description` and
 a `select` `decide`, by `api`, `url`, `model` and `apiKeyEnv`, the variable that holds the key,
 never the key itself. It also sets the `ignore` globs. A model score of 0.5 or more selects a source
@@ -290,8 +312,8 @@ Each result is a Test, whether it failed, and its findings, each with its `outco
 
 **Planned.**
 
-- Selectors: several per Test, typed selection of files or folders, selecting a folder by its
-  children and counting them, and `!` glob exclusions.
+- Selectors: typed selection of files or folders, selecting a folder by its children and counting
+  them, and `!` glob exclusions.
 - Findings and reporting: line, quote, reason and fix; JSON reports; GitHub annotations.
 - Evals and benchmarks: the same evals across models, compared for accuracy, consistency, speed and
   cost, and a warning when `test.yaml` is older than its `TEST.md`.

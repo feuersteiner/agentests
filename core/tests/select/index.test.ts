@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { createDecideEngine } from '../../src/engines/decide.ts';
+import { createGlobEngine } from '../../src/engines/glob.ts';
 import { SelectOrchestrator } from '../../src/select/index.ts';
 import { InMemorySource, Source } from '../../src/sources/index.ts';
 import { stubEngines } from '../helpers/engines.ts';
+import { ENV, validConfig } from '../helpers/fixtures.ts';
 import type { AgentTestEngines } from '../../src/engines/types.ts';
-import type { AgentTestSelect } from '../../src/select/types.ts';
+import type { AgentTestSelect, AgentTestSelector } from '../../src/select/types.ts';
 import type { EngineCall } from '../helpers/engines.ts';
 
 /** A source that counts how often its content is opened. */
@@ -176,4 +179,248 @@ describe('SelectOrchestrator', () => {
 		const expected = many.filter((_, index) => index % 3 !== 0).map((source) => source.path);
 		expect(pathsOf(selected)).toEqual(expected);
 	});
+});
+
+/** Sources under `content/`, `emails/`, and `docs/`, in an order that is not by selector. */
+const mixed = (): InMemorySource[] => [
+	new InMemorySource('emails/b.md', 'email b'),
+	new InMemorySource('docs/c.md', 'doc c'),
+	new InMemorySource('content/a.md', 'content a'),
+	new InMemorySource('emails/a.md', 'email a')
+];
+
+/** The two selectors of the issue: Markdown under `content/` and under `emails/`. */
+const contentAndEmails: AgentTestSelector[] = [
+	{ id: 'content', glob: 'content/**/*.md' },
+	{ id: 'emails', glob: 'emails/**/*.md' }
+];
+
+/** The real glob engine, recorded through the stub, so selectors choose by their own patterns. */
+const realGlob = createGlobEngine();
+
+describe('SelectOrchestrator with several selectors', () => {
+	test.each<[string, AgentTestSelect]>([
+		['glob, grep, and decide', all],
+		['glob only', { glob: 'src/*.ts' }],
+		['grep and decide', { grep: 'TODO', decide: 'Is it a service?' }]
+	])(
+		'a map of %s selects the same sources with the same engine calls as a one-selector list',
+		async (_, map) => {
+			const implementations = {
+				glob: (path: string) => Number(path !== 'src/a.ts'),
+				grep: (content: string) => Number(content !== 'content b'),
+				decide: () => 1
+			};
+			const fromMap = stubEngines(implementations);
+			const fromList = stubEngines(implementations);
+			const mapped = await selectWith(fromMap.engines).run(map, sources());
+			const listed = await selectWith(fromList.engines).run([{ id: 'only', ...map }], sources());
+			expect(pathsOf(listed)).toEqual(pathsOf(mapped));
+			expect(fromList.calls).toEqual(fromMap.calls);
+		}
+	);
+
+	test('selects a source when at least one selector selects it, in input order, each once', async () => {
+		const { engines } = stubEngines({ glob: realGlob });
+		const selected = await selectWith(engines).run(contentAndEmails, mixed());
+		expect(pathsOf(selected)).toEqual(['emails/b.md', 'content/a.md', 'emails/a.md']);
+	});
+
+	test('a source two selectors select is kept once, at its input position', async () => {
+		const { engines } = stubEngines({ glob: realGlob });
+		const overlapping: AgentTestSelector[] = [
+			{ id: 'emails', glob: 'emails/**' },
+			{ id: 'markdown', glob: '**/*.md' },
+			{ id: 'launch', glob: 'emails/b.md' }
+		];
+		const selected = await selectWith(engines).run(overlapping, mixed());
+		expect(pathsOf(selected)).toEqual(['emails/b.md', 'docs/c.md', 'content/a.md', 'emails/a.md']);
+	});
+
+	test('the order of the selectors does not change the order of the sources', async () => {
+		const { engines } = stubEngines({ glob: realGlob });
+		const reversed = [...contentAndEmails].reverse();
+		const selected = await selectWith(engines).run(reversed, mixed());
+		expect(pathsOf(selected)).toEqual(['emails/b.md', 'content/a.md', 'emails/a.md']);
+	});
+
+	test('each selector applies its own filters: a grep of one selector does not narrow another', async () => {
+		const { engines } = stubEngines({
+			glob: realGlob,
+			grep: (content) => Number(content.includes('a'))
+		});
+		const narrowed: AgentTestSelector[] = [
+			{ id: 'content', glob: 'content/**', grep: 'a' },
+			{ id: 'emails', glob: 'emails/**' },
+			{ id: 'docs', glob: 'docs/**', grep: 'a' }
+		];
+		const selected = await selectWith(engines).run(narrowed, mixed());
+		expect(pathsOf(selected)).toEqual(['emails/b.md', 'content/a.md', 'emails/a.md']);
+	});
+
+	test('a source no selector selects is left out', async () => {
+		const { engines } = stubEngines({ glob: () => 0 });
+		const selected = await selectWith(engines).run(contentAndEmails, mixed());
+		expect(selected).toEqual([]);
+	});
+
+	test('a selector without decide that selects the source spares every decide, wherever it is in the list', async () => {
+		const { engines, calls } = stubEngines({ glob: () => 1, decide: () => 1 });
+		const selectors: AgentTestSelector[] = [
+			{ id: 'services', decide: 'Is it a service?' },
+			{ id: 'sources', glob: 'src/**' }
+		];
+		const selected = await selectWith(engines).run(selectors, [
+			new InMemorySource('src/a.ts', 'a')
+		]);
+		expect(pathsOf(selected)).toEqual(['src/a.ts']);
+		expect(enginesCalled(calls)).toEqual(['glob']);
+	});
+
+	test('decide runs only for the selectors whose glob and grep the source passes', async () => {
+		const { engines, calls } = stubEngines({ glob: realGlob, decide: () => 0 });
+		const selectors: AgentTestSelector[] = [
+			{ id: 'content', glob: 'content/**', decide: 'Is it marketing copy?' },
+			{ id: 'emails', glob: 'emails/**', decide: 'Is it sent to customers?' }
+		];
+		await selectWith(engines).run(selectors, [new InMemorySource('content/a.md', 'content a')]);
+		expect(calls.filter((call) => call.engine === 'decide')).toEqual([
+			{ engine: 'decide', input: 'content a', criteria: 'Is it marketing copy?' }
+		]);
+	});
+
+	test.each([
+		['the first decide selects it', [1, 1, 1], 1, true],
+		['only the second selects it', [0, 1, 1], 2, true],
+		['none selects it', [0, 0, 0], 3, false]
+	])(
+		'decide runs in selector order and stops once one selects the source: %s',
+		async (_, scores, decides, kept) => {
+			const questions = ['First?', 'Second?', 'Third?'];
+			const { engines, calls } = stubEngines({
+				decide: (_input, criteria) => scores[questions.indexOf(criteria as string)]!
+			});
+			const selectors = questions.map((decide, index) => ({ id: `s-${index}`, decide }));
+			const selected = await selectWith(engines).run(selectors, [new InMemorySource('a.md', 'a')]);
+			expect(pathsOf(selected)).toEqual(kept ? ['a.md'] : []);
+			expect(calls.map(({ criteria }) => criteria)).toEqual(questions.slice(0, decides));
+		}
+	);
+
+	test('the same decide in several selectors is asked once per source', async () => {
+		const { engines, calls } = stubEngines({ glob: () => 1, decide: () => 0 });
+		const selectors: AgentTestSelector[] = [
+			{ id: 'content', glob: 'content/**', decide: 'Is it customer copy?' },
+			{ id: 'emails', glob: 'emails/**', decide: 'Is it customer copy?' },
+			{ id: 'listed', glob: 'docs/**', decide: ['Is it customer copy?'] }
+		];
+		await selectWith(engines).run(selectors, [new InMemorySource('a.md', 'a')]);
+		expect(
+			calls.filter((call) => call.engine === 'decide').map(({ criteria }) => criteria)
+		).toEqual(['Is it customer copy?', ['Is it customer copy?']]);
+	});
+
+	test('with N selectors that each decide on one text criterion and none selects, a source reaches the decide engine N times at most, once per selector whose glob it passes', async () => {
+		const { engines, calls } = stubEngines({ glob: realGlob, decide: () => 0 });
+		const selectors: AgentTestSelector[] = [
+			{ id: 'a', glob: '**/*.md', decide: 'First?' },
+			{ id: 'b', glob: '**/*.md', decide: 'Second?' },
+			{ id: 'c', glob: 'emails/**', decide: 'Third?' }
+		];
+		await selectWith(engines).run(selectors, mixed());
+		const decidesOn = (input: string): number =>
+			calls.filter((call) => call.engine === 'decide' && call.input === input).length;
+		expect(decidesOn('email b')).toBe(3);
+		expect(decidesOn('doc c')).toBe(2);
+		expect(decidesOn('content a')).toBe(2);
+	});
+
+	test('does not open the content when no selector reaches grep or decide', async () => {
+		const { engines } = stubEngines({ glob: realGlob, grep: () => 1, decide: () => 1 });
+		const source = new CountingSource('src/a.ts', 'a');
+		const selectors: AgentTestSelector[] = [
+			{ id: 'docs', glob: 'docs/**', grep: 'TODO' },
+			{ id: 'emails', glob: 'emails/**', decide: 'Is it sent?' },
+			{ id: 'sources', glob: 'src/**' }
+		];
+		await selectWith(engines).run(selectors, [source]);
+		expect(source.opens).toBe(0);
+	});
+});
+
+/**
+ * Runs `run` with the real decide engine while every fetch is answered in this process, never
+ * reaching the network, with `probability` for each question; returns what `run` returned and the
+ * requests the engine sent, each one model call, then restores fetch.
+ */
+const withCountedModelCalls = async <T>(
+	probability: number,
+	run: (decide: AgentTestEngines['decide']) => Promise<T>
+): Promise<{ result: T; requests: string[] }> => {
+	const original = globalThis.fetch;
+	const requests: string[] = [];
+	globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+		const body = JSON.parse(String(init?.body)) as { questions: { name: string }[] };
+		requests.push(String(init?.body));
+		return Response.json({
+			answers: body.questions.map(({ name }) => ({ type: 'predicate', name, probability }))
+		});
+	}) as unknown as typeof fetch;
+	try {
+		const result = await run(createDecideEngine(validConfig().decision, ENV));
+		return { result, requests };
+	} finally {
+		globalThis.fetch = original;
+	}
+};
+
+describe('SelectOrchestrator model calls with the real decide engine', () => {
+	const CRITERIA = ['Is it marketing copy?', 'Is it a legal notice?'];
+
+	test('a decide of k criteria shared by two selectors costs k model calls for one source, not one', async () => {
+		const selectors: AgentTestSelector[] = [
+			{ id: 'content', glob: '**/*.md', decide: CRITERIA },
+			{ id: 'emails', glob: 'emails/**', decide: CRITERIA }
+		];
+		const { result, requests } = await withCountedModelCalls(0, async (decide) => {
+			const { engines } = stubEngines({ glob: realGlob, decide });
+			return selectWith(engines).run(selectors, [new InMemorySource('emails/a.md', 'email a')]);
+		});
+		expect(result).toEqual([]);
+		expect(requests).toHaveLength(CRITERIA.length);
+		expect(CRITERIA.every((criterion) => requests.some((body) => body.includes(criterion)))).toBe(
+			true
+		);
+	});
+
+	test.each<[string, AgentTestSelect, number]>([
+		['a map with a text decide', { decide: 'Is it copy?' }, 1],
+		['a map with a list decide', { decide: CRITERIA }, 2],
+		[
+			'two selectors with distinct decides of one and two criteria',
+			[
+				{ id: 'a', decide: 'Is it copy?' },
+				{ id: 'b', decide: CRITERIA }
+			],
+			3
+		],
+		[
+			'three selectors sharing one list decide and adding a text one',
+			[
+				{ id: 'a', decide: CRITERIA },
+				{ id: 'b', decide: CRITERIA },
+				{ id: 'c', decide: 'Is it copy?' }
+			],
+			3
+		]
+	])(
+		'when no decide keeps the source, it costs one model call per criterion of each distinct decide, the documented bound: %s',
+		async (_, select, bound) => {
+			const { requests } = await withCountedModelCalls(0, async (decide) => {
+				const { engines } = stubEngines({ decide });
+				return selectWith(engines).run(select, [new InMemorySource('a.md', 'a')]);
+			});
+			expect(requests).toHaveLength(bound);
+		}
+	);
 });

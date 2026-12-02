@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { AgentTestSchema } from '../types.ts';
 import type { AgentTestDefinition } from '../types.ts';
 import type { AgentTestGateCondition } from '../../gate/types.ts';
+import type { AgentTestSelectFilters } from '../../select/types.ts';
 import { describeIssues } from '../helpers/issues.ts';
 import { globProblems, patterns } from '../helpers/patterns.ts';
 
@@ -19,7 +20,10 @@ export const validateTest = (value: unknown): AgentTestDefinition => {
 			`version: ${version} is newer than this package supports (${LATEST_VERSION}); upgrade agentests`
 		);
 	const result = AgentTestSchema.safeParse(value);
-	if (!result.success) throw new Error(schemaProblems(result.error.issues).join('\n'));
+	if (!result.success)
+		throw new Error(
+			schemaProblems(result.error.issues.flatMap((issue) => selectIssues(issue, value))).join('\n')
+		);
 	const problems = testProblems(result.data, value);
 	if (problems.length) throw new Error(problems.join('\n'));
 	return result.data;
@@ -27,6 +31,24 @@ export const validateTest = (value: unknown): AgentTestDefinition => {
 
 /** Assertion fields agentests no longer reads: the statement they held is now the assertion's `description`. */
 const REMOVED_FIELDS = ['decide', 'reason'];
+
+/**
+ * A `select` that fits neither form reports the problems of the form it is written in: a list, as a
+ * list of selectors; a map, as a map of filters; anything else, the message naming both forms. Other
+ * issues pass through. `value` is the parsed test.yaml.
+ */
+const selectIssues = (issue: z.core.$ZodIssue, value: unknown): z.core.$ZodIssue[] => {
+	if (issue.code !== 'invalid_union' || issue.path.length !== 1 || issue.path[0] !== 'select')
+		return [issue];
+	const select = (value as { select?: unknown }).select;
+	const form = Array.isArray(select)
+		? issue.errors[1]
+		: typeof select === 'object' && select !== null
+			? issue.errors[0]
+			: undefined;
+	if (form === undefined) return [issue];
+	return form.map((nested) => ({ ...nested, path: [...issue.path, ...nested.path] }));
+};
 
 /** Schema problems as `path: message` lines; a removed assertion field says where its statement goes instead of `Unknown field`. */
 const schemaProblems = (issues: z.core.$ZodIssue[]): string[] =>
@@ -58,15 +80,34 @@ const thresholdProblems = (
 	return [`thresholds.warn: Must not exceed thresholds.fail (${fail})`];
 };
 
-/** Problems the schema cannot express: a `warn` threshold above `fail`, after defaults, duplicate assertion ids, gate problems, invalid regexes, leading `!` globs. */
+/** Each selector with its issue path: the map of filters at `select`, each selector of a list at `select.<index>`; none without a select. */
+const selectors = (select: AgentTestDefinition['select']): [string, AgentTestSelectFilters][] => {
+	if (select === undefined) return [];
+	if (!Array.isArray(select)) return [['select', select]];
+	return select.map((selector, index) => [`select.${index}`, selector]);
+};
+
+/** A problem at each selector of a list whose id an earlier selector already took. */
+const selectorIdProblems = (select: AgentTestDefinition['select']): string[] => {
+	if (!Array.isArray(select)) return [];
+	const ids = new Set<string>();
+	return select.flatMap(({ id }, index) => {
+		const duplicate = ids.has(id);
+		ids.add(id);
+		return duplicate ? [`select.${index}.id: Duplicate selector id`] : [];
+	});
+};
+
+/** Problems the schema cannot express: a `warn` threshold above `fail`, after defaults, duplicate assertion and selector ids, gate problems, invalid regexes, leading `!` globs. */
 const testProblems = (test: AgentTestDefinition, value: unknown): string[] => {
 	const ids = new Set<string>();
 	const greps = [
-		...patterns('select.grep', test.select?.grep),
+		...selectors(test.select).flatMap(([path, { grep }]) => patterns(`${path}.grep`, grep)),
 		...test.assert.flatMap((entry, index) => patterns(`assert.${index}.grep`, entry.grep))
 	];
 	return [
 		...thresholdProblems(value, test.thresholds),
+		...selectorIdProblems(test.select),
 		...test.assert.flatMap(({ id }, index) => {
 			const duplicate = ids.has(id);
 			ids.add(id);
@@ -78,7 +119,7 @@ const testProblems = (test: AgentTestDefinition, value: unknown): string[] => {
 		...greps.flatMap(([path, pattern]) =>
 			compiles(pattern) ? [] : [`${path}: Invalid regular expression`]
 		),
-		...globProblems('select.glob', test.select?.glob)
+		...selectors(test.select).flatMap(([path, { glob }]) => globProblems(`${path}.glob`, glob))
 	];
 };
 

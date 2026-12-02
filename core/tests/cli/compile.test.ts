@@ -8,6 +8,7 @@ import {
 	EACH_EXAMPLE,
 	EXAMPLE,
 	GATE_EXAMPLE,
+	SELECTORS_EXAMPLE,
 	toSteps
 } from '../../cli/commands/compile/sections.ts';
 import { parseTest } from '../../src/loader/index.ts';
@@ -281,6 +282,37 @@ describe('compile prompts', () => {
 			error: 'Update the comment or the code.',
 			each: 'file'
 		});
+	});
+
+	test('toCompilePrompt teaches a select as one map or a list of selectors, when to write a list, and what its decides cost', () => {
+		const prompt = toCompilePrompt('no-todo', RULE);
+		expect(prompt).toContain(
+			'or a nonempty list of selectors, each with an `id` (kebab-case, unique among the selectors)'
+		);
+		expect(prompt).toContain(
+			'A list of selectors keeps a source that passes every filter of at least one selector, and inspects it once'
+		);
+		expect(prompt).toContain('Keep one map when one set of filters picks every source');
+		expect(prompt).toContain(
+			'Write a list of selectors only when the places the rule covers need different filters'
+		);
+		expect(prompt).toContain(
+			'costs one model call per criterion, one for text and one per item for a list'
+		);
+		expect(prompt).toContain('none when a selector without `decide` keeps the source');
+		expect(prompt).toContain('a `decide` several selectors share asked once');
+		expect(prompt).toContain(SELECTORS_EXAMPLE);
+	});
+
+	test('the example test.yaml keeps one map, and the selectors example is a valid select of it', () => {
+		const yaml = EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		const selectors = SELECTORS_EXAMPLE.split('```yaml\n')[1]!.split('```')[0]!;
+		expect(parseTest(yaml).select).toEqual({ glob: 'src/routes/**/*.ts' });
+		const replaced = yaml.replace("select:\n  glob: 'src/routes/**/*.ts'\n", selectors);
+		expect(parseTest(replaced).select).toEqual([
+			{ id: 'content', glob: 'content/**/*.md' },
+			{ id: 'priced-emails', glob: 'emails/**/*.md', grep: '\\$|€|[Pp]rice' }
+		]);
 	});
 
 	const prompts: [string, string][] = [
