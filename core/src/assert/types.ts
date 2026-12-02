@@ -60,11 +60,30 @@ export type AgentTestThresholds = z.infer<typeof ThresholdsSchema>;
 /** What a source gets on an assertion it does not clear: a failure, or only a warning. */
 export type AgentTestFindingOutcome = 'fail' | 'warn';
 
-/** One assertion that one source fails or warns on. */
+/**
+ * One line an `each: line` assertion fails or warns on: its number, from 1, blank lines counted;
+ * `quote`, its text as the source holds it, without its line ending; its own outcome; and, from a
+ * `count`, each bound it breaks, such as `130 chars, max 120`, joined by `; `.
+ */
+export interface AgentTestFindingLine {
+	line: number;
+	quote: string;
+	outcome: AgentTestFindingOutcome;
+	detail?: string;
+}
+
+/**
+ * One assertion that one source fails or warns on, with its outcome, the worst of its lines with
+ * `each: line`. `lines`: with `each: line`, each line that fails or warns, in order; with
+ * `each: file`, none. `detail`: with `each: file` and a `count`, each bound the source breaks, such
+ * as `412 lines, max 200`, joined by `; `.
+ */
 export interface AgentTestFinding {
 	source: Source;
 	assertion: AgentTestAssertion;
 	outcome: AgentTestFindingOutcome;
+	lines: AgentTestFindingLine[];
+	detail?: string;
 }
 
 /** One Test's outcome in a run: the Test, whether it failed (when its gate holds for a source; with no gate, one failing finding fails it and warnings alone do not), and its findings, settled by the gate, warnings included. */

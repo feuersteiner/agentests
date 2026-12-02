@@ -217,3 +217,51 @@ describe('CountOrchestrator mentions', () => {
 		);
 	});
 });
+
+describe('CountOrchestrator.breaks', () => {
+	/** The bounds the input breaks. */
+	const breaks = (count: AgentTestCount, input: string): Promise<string[]> =>
+		toOrchestrator().orchestrator.breaks(count, input);
+
+	test.each<[string, AgentTestCount, string, string[]]>([
+		['max, broken', { lines: { max: 200 } }, 'x\n'.repeat(412), ['412 lines, max 200']],
+		['min, broken', { lines: { min: 20 } }, 'x\n'.repeat(3), ['3 lines, min 20']],
+		['exactly, above', { lines: { exactly: 1 } }, 'x\ny\n', ['2 lines, exactly 1']],
+		['exactly, below', { words: { exactly: 3 } }, 'one', ['1 word, exactly 3']],
+		['min and max, below min', { words: { min: 2, max: 4 } }, 'one', ['1 word, min 2']],
+		['min and max, above max', { words: { min: 2, max: 4 } }, 'a b c d e', ['5 words, max 4']],
+		['chars', { chars: { max: 3 } }, 'four', ['4 chars, max 3']],
+		['one char', { chars: { min: 2 } }, 'é', ['1 char, min 2']],
+		['mentions', { mentions: { word: 'TODO', max: 1 } }, 'TODO todo', ['2 mentions, max 1']],
+		['no mention', { mentions: { word: 'license', min: 1 } }, 'MIT', ['0 mentions, min 1']],
+		['kept', { lines: { max: 2 }, words: { min: 1 } }, 'one\n', []]
+	])('%s', async (_name, count, input, expected) => {
+		expect(await breaks(count, input)).toEqual(expected);
+	});
+
+	test('names every broken unit in the order lines, words, chars, mentions, and leaves out the kept ones', async () => {
+		const count: AgentTestCount = {
+			mentions: { pattern: 'x', max: 0 },
+			chars: { max: 100 },
+			words: { max: 1 },
+			lines: { max: 1 }
+		};
+		expect(await breaks(count, 'x y\nz\n')).toEqual([
+			'2 lines, max 1',
+			'3 words, max 1',
+			'1 mention, max 0'
+		]);
+	});
+
+	test('run keeps exactly where breaks finds nothing, with the same engine calls', async () => {
+		const count: AgentTestCount = { words: { max: 2 }, mentions: { word: 'TODO', max: 0 } };
+		for (const input of ['one two', 'one two three', 'TODO', '']) {
+			const kept = toOrchestrator();
+			const broken = toOrchestrator();
+			const keeps = await kept.orchestrator.run(count, input);
+			const breaches = await broken.orchestrator.breaks(count, input);
+			expect(keeps).toBe(breaches.length === 0);
+			expect(kept.calls).toEqual(broken.calls);
+		}
+	});
+});

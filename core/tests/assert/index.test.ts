@@ -208,7 +208,7 @@ describe('AssertOrchestrator.run', () => {
 			{ engine: 'grep', input: source.open(), criteria: 'TODO' },
 			{ engine: 'decide', input: source.open(), criteria: 'The file passes the check.' }
 		]);
-		expect(findings).toEqual([{ source, assertion, outcome: 'fail' }]);
+		expect(findings).toEqual([{ source, assertion, outcome: 'fail', lines: [] }]);
 		expect(findings[0]!.assertion.assumes).toBe(assumes);
 	});
 
@@ -308,7 +308,7 @@ describe('AssertOrchestrator.run with each', () => {
 			{ engine: 'decide', input: MIXED, criteria: 'The file passes the check.' }
 		]);
 		expect(findings).toEqual([
-			{ source: mixed, assertion: findings[0]!.assertion, outcome: 'fail' }
+			{ source: mixed, assertion: findings[0]!.assertion, outcome: 'fail', lines: [] }
 		]);
 	});
 
@@ -629,5 +629,134 @@ describe('AssertOrchestrator.run with count', () => {
 			['plain', 'warn'],
 			['counted', 'fail']
 		]);
+	});
+});
+
+describe('AssertOrchestrator.run lines and detail', () => {
+	/** Stub engines with the real count and grep engines; decide is never stubbed, so a model call rejects. */
+	const offline = () =>
+		stubEngines({ count: createCountEngine(), grep: createGrepEngine(), word: createWordEngine() });
+
+	/** Each line of each finding as `path:line outcome quote`, then ` (detail)` when it has one. */
+	const toLineSummaries = (findings: AgentTestFinding[]): string[] =>
+		findings.flatMap(({ source, lines }) =>
+			lines.map(
+				({ line, outcome, quote, detail }) =>
+					`${source.path}:${line} ${outcome} ${quote}${detail === undefined ? '' : ` (${detail})`}`
+			)
+		);
+
+	test('each: line without a grep names every line that fails or warns, numbered among all lines, blank ones and CRLF included, with its own outcome and its text as the quote', async () => {
+		const scores: Record<string, number> = {
+			'const a = 1; // TODO': 0,
+			'let c; // TODO later': 0.5
+		};
+		const { engines } = stubEngines({ decide: (input) => scores[input] ?? 1 });
+		const findings = await toOrchestrator(engines).run([toAssertion({ each: 'line' })], DEFAULTS, [
+			new InMemorySource('src/m.ts', MIXED)
+		]);
+		expect(findings.map(({ outcome }) => outcome)).toEqual(['fail']);
+		expect(toLineSummaries(findings)).toEqual([
+			'src/m.ts:1 fail const a = 1; // TODO',
+			'src/m.ts:5 warn let c; // TODO later'
+		]);
+		expect(findings[0]!.detail).toBeUndefined();
+	});
+
+	test('each: line with a grep names only the lines that reach decide and fail or warn, a lone CR ending a line, leading and trailing whitespace kept in the quote', async () => {
+		const text = '  // TODO first  \rclean line\n\n// TODO second\n// TODO cleared\n';
+		const scores: Record<string, number> = { '// TODO second': 0, '// TODO cleared': 1 };
+		const { engines, calls } = stubEngines({
+			grep: countMatches,
+			decide: (input) => scores[input] ?? 0
+		});
+		const findings = await toOrchestrator(engines).run(
+			[toAssertion({ each: 'line', grep: 'TODO' })],
+			DEFAULTS,
+			[new InMemorySource('src/t.ts', text)]
+		);
+		expect(toLineSummaries(findings)).toEqual([
+			'src/t.ts:1 fail   // TODO first  ',
+			'src/t.ts:4 fail // TODO second'
+		]);
+		expect(inputsOf(calls, 'decide')).toEqual([
+			'  // TODO first  ',
+			'// TODO second',
+			'// TODO cleared'
+		]);
+	});
+
+	test('a finding whose lines all only warn warns, and its lines all warn', async () => {
+		const { engines } = stubEngines({ decide: () => 0.5 });
+		const findings = await toOrchestrator(engines).run([toAssertion({ each: 'line' })], DEFAULTS, [
+			new InMemorySource('src/w.ts', 'one\ntwo\n')
+		]);
+		expect(findings.map(({ outcome }) => outcome)).toEqual(['warn']);
+		expect(toLineSummaries(findings)).toEqual(['src/w.ts:1 warn one', 'src/w.ts:2 warn two']);
+	});
+
+	test.each<[string, string | undefined]>([
+		['with a grep', 'TODO'],
+		['without a grep', undefined]
+	])('each: file %s gives a finding with no lines and no detail', async (_name, grep) => {
+		const { engines } = stubEngines({ grep: countMatches, decide: () => 0 });
+		const findings = await toOrchestrator(engines).run(
+			[toAssertion({ each: 'file', ...(grep === undefined ? {} : { grep }) })],
+			DEFAULTS,
+			[new InMemorySource('src/m.ts', MIXED)]
+		);
+		expect(findings).toHaveLength(1);
+		expect(findings[0]!.lines).toEqual([]);
+		expect(findings[0]!.detail).toBeUndefined();
+	});
+
+	test('a count with each: file gives the finding each bound it breaks with what it counted, joined by a semicolon, and no lines', async () => {
+		const { engines } = offline();
+		const assertion = toAssertion({
+			count: {
+				lines: { min: 1, max: 2 },
+				words: { exactly: 5 },
+				mentions: { word: 'TODO', max: 0 }
+			}
+		});
+		const findings = await toOrchestrator(engines).run([assertion], DEFAULTS, [
+			new InMemorySource('long.md', 'one\ntwo\nthree TODO\n'),
+			new InMemorySource('fine.md', 'one two\nthree four five\n')
+		]);
+		expect(findings.map(({ source, lines, detail }) => [source.path, lines, detail])).toEqual([
+			['long.md', [], '3 lines, max 2; 4 words, exactly 5; 1 mention, max 0']
+		]);
+	});
+
+	test('a count with each: line names each line breaking a bound with what it counted, and a kept line not at all', async () => {
+		const { engines } = offline();
+		const assertion = toAssertion({ each: 'line', count: { chars: { max: 5 } } });
+		const findings = await toOrchestrator(engines).run([assertion], DEFAULTS, [
+			new InMemorySource('no.md', 'short\r\ntoo long\r\n\r\nx\r\nlonger still\r\n')
+		]);
+		expect(findings[0]!.detail).toBeUndefined();
+		expect(toLineSummaries(findings)).toEqual([
+			'no.md:2 fail too long (8 chars, max 5)',
+			'no.md:5 fail longer still (12 chars, max 5)'
+		]);
+	});
+
+	test('the lines and details add no engine call: each mode makes the calls its outcome alone needs', async () => {
+		const text = '// TODO a\nok\n// TODO b\n';
+		const { engines, calls } = stubEngines({ grep: countMatches, decide: () => 0 });
+		await toOrchestrator(engines).run(
+			[
+				toAssertion({ id: 'by-line', each: 'line', grep: 'TODO' }),
+				toAssertion({ id: 'by-file', each: 'file', grep: 'TODO' })
+			],
+			DEFAULTS,
+			[new InMemorySource('a.ts', text)]
+		);
+		expect(calls.filter(({ engine }) => engine === 'decide')).toEqual([
+			{ engine: 'decide', input: '// TODO a', criteria: 'The file passes the check.' },
+			{ engine: 'decide', input: '// TODO b', criteria: 'The file passes the check.' },
+			{ engine: 'decide', input: text, criteria: 'The file passes the check.' }
+		]);
+		expect(calls.filter(({ engine }) => engine === 'grep')).toHaveLength(4);
 	});
 });

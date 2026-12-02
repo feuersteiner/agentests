@@ -48,11 +48,17 @@ const holds = (condition: AgentTestGateCondition, outcomes: Outcomes): boolean =
  * One source's findings with their outcomes settled by the gate, so that a finding fails exactly
  * where the Test fails: on a source the gate passes, a failure becomes a warning; on a source the
  * gate fails with warnings alone, every warning becomes a failure; otherwise each finding keeps the
- * outcome its thresholds gave.
+ * outcome its thresholds gave. A finding's lines take its settled outcome whenever it changes, and
+ * otherwise keep their own.
  */
 const settle = (findings: AgentTestFinding[], fails: boolean): AgentTestFinding[] => {
 	if (findings.some(({ outcome }) => outcome === 'fail') === fails) return findings;
-	return findings.map((finding) => ({ ...finding, outcome: fails ? 'fail' : 'warn' }));
+	const outcome: AgentTestFindingOutcome = fails ? 'fail' : 'warn';
+	return findings.map((finding) => ({
+		...finding,
+		outcome,
+		lines: finding.lines.map((line) => ({ ...line, outcome }))
+	}));
 };
 
 /** Combines a Test's assertion outcomes into its result. */

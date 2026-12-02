@@ -364,6 +364,37 @@ describe('Agentests.run with each', () => {
 			}
 		);
 	});
+
+	test('a finding judged line by line carries each failing line with its number and quote, settled by the gate with its finding', async () => {
+		const lineGated = validTest({
+			gate: [{ fail: ['no-todo', 'no-fixme'] }],
+			assert: [
+				{ ...validTest().assert[0]!, each: 'line' },
+				{ id: 'no-fixme', description: 'No FIXME.', error: 'Fix it.', grep: 'FIXME', each: 'line' }
+			]
+		});
+		const files = {
+			...testFolder(lineGated),
+			'src/a.ts': '// TODO one\r\nok\r\n\r\n// FIXME\r\n// TODO two\r\n',
+			'src/b.ts': 'ok\n// TODO\n'
+		};
+		await inTempRepo(files, async () => {
+			const [result] = await new StubAgentests(validConfig(), FAILING).run({ kind: 'all' });
+			expect(result!.failed).toBe(true);
+			expect(
+				result!.findings.flatMap(({ source, assertion, lines }) =>
+					lines.map(({ line, quote, outcome }) =>
+						[`${source.path}:${line}`, assertion.id, outcome, quote].join(' ')
+					)
+				)
+			).toEqual([
+				'src/a.ts:1 no-todo fail // TODO one',
+				'src/a.ts:5 no-todo fail // TODO two',
+				'src/a.ts:4 no-fixme fail // FIXME',
+				'src/b.ts:2 no-todo warn // TODO'
+			]);
+		});
+	});
 });
 
 /** `brand-voice` in test.yaml text with the two selectors of the issue, judging whole files. */

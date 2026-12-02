@@ -24,6 +24,7 @@ export type {
 	AgentTestAssert,
 	AgentTestAssertion,
 	AgentTestFinding,
+	AgentTestFindingLine,
 	AgentTestFindingOutcome,
 	AgentTestResult,
 	AgentTestThresholds
