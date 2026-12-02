@@ -60,7 +60,24 @@ const WORDS: Case[] = [
 	['Привет, мир', 'words', 2],
 	['日本語のテキストです', 'words', 1],
 	['日本語 テキスト', 'words', 2],
-	['½ Ⅻ x²', 'words', 3],
+	// Only decimal digits are word characters: ½, Ⅻ and ² are numbers, not digits, so only x is a word.
+	['½ Ⅻ x²', 'words', 1],
+	['½', 'words', 0],
+	['½.½', 'words', 0],
+	['① 〇', 'words', 0],
+	['x½', 'words', 1],
+	['٣.٤ ३,४', 'words', 2],
+	['𝟎.𝟏', 'words', 1],
+	['𝟎,𝟏', 'words', 1],
+	['𝟎.5', 'words', 1],
+	['𑁦.𑁧', 'words', 1],
+	['𞥐.𞥑', 'words', 1],
+	['x𝟎.5', 'words', 1],
+	['𝟘.𝟙 𝟚,𝟛', 'words', 2],
+	['𝐀test 𩕄x', 'words', 2],
+	['a\u{E0100}b', 'words', 1],
+	["𝐀'𝐁", 'words', 1],
+	['a.𝟎', 'words', 2],
 	['👍 ok', 'words', 1],
 	['- * # ---', 'words', 0],
 	['one\ntwo\n\nthree', 'words', 3]
@@ -87,7 +104,17 @@ const CHARS: Case[] = [
 	['한', 'chars', 1],
 	['\u1100\u1161', 'chars', 2],
 	['क्ष', 'chars', 2],
-	['key:value', 'chars', 9]
+	['key:value', 'chars', 9],
+	['🇫\u0301🇮', 'chars', 2],
+	['🇫\u200D🇮🇸', 'chars', 2],
+	['\u200Da', 'chars', 1],
+	['a\n\u200Db', 'chars', 2],
+	['a\u200Db', 'chars', 1],
+	['👍🏽\u200D🦰', 'chars', 1],
+	['\u{E0001}', 'chars', 0],
+	['\u{E0001}a\u{E0020}', 'chars', 1],
+	['\u{E0100}a', 'chars', 1],
+	['𝐀𩕄', 'chars', 2]
 ];
 
 const ALL = [...LINES, ...WORDS, ...CHARS];
@@ -133,4 +160,32 @@ describe('count engine on Node', () => {
 			);
 		}
 	);
+});
+
+/** How many code points the long-run tests use: past the 4,194,810 at which a regular expression's matches of one unbroken word overflowed Node's stack. */
+const LONG = 5_000_000;
+
+describe('count engine on long input', () => {
+	test(`counts a single word of ${LONG} code points, ${LONG} combining marks, and a long astral word under Bun`, async () => {
+		const count = createCountEngine();
+		expect(await count('ж'.repeat(LONG), 'words')).toBe(1);
+		expect(await count('ж'.repeat(LONG), 'chars')).toBe(LONG);
+		expect(await count(`a${'\u0301'.repeat(LONG)}`, 'chars')).toBe(1);
+		expect(await count(`a${'\u0301'.repeat(LONG)}`, 'words')).toBe(1);
+		expect(await count('𝐀'.repeat(LONG / 2), 'words')).toBe(1);
+		expect(await count('ж\n'.repeat(LONG / 2), 'lines')).toBe(LONG / 2);
+	});
+
+	test(`counts the same long inputs on Node without overflowing its stack`, () => {
+		const out = runNode(
+			[
+				"import { createCountEngine } from '{{dist}}src/engines/count.js';",
+				'const count = createCountEngine();',
+				`const LONG = ${LONG};`,
+				"const results = [await count('ж'.repeat(LONG), 'words'), await count('ж'.repeat(LONG), 'chars'), await count('a' + '\\u0301'.repeat(LONG), 'chars'), await count('a' + '\\u0301'.repeat(LONG), 'words'), await count('𝐀'.repeat(LONG / 2), 'words'), await count('ж\\n'.repeat(LONG / 2), 'lines')];",
+				'console.log(JSON.stringify(results));'
+			].join('\n')
+		);
+		expect(JSON.parse(out)).toEqual([1, LONG, 1, 1, 1, LONG / 2]);
+	});
 });

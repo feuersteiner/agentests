@@ -36,7 +36,18 @@ const WHOLE: Case[] = [
 	['test', 'テストtest test', 1],
 	['x', 'x-y x_y 1x x1', 1],
 	['e', 'e\u0301 e', 1],
-	['日本', '日本語 日本', 1]
+	['日本', '日本語 日本', 1],
+	['test', '𝐀test', 0],
+	['x', '𩕄x', 0],
+	['i', '𖹀i', 0],
+	['TODO', '\u{E0100}TODO', 0],
+	['TODO', '𝟎TODO', 0],
+	['TODO', 'TODO𝟎', 0],
+	['TODO', 'TODO\u{E0100}', 0],
+	['TODO', 'TODO𝐀', 0],
+	['test', '𝐀 test 𝐀', 1],
+	['𝐀', '𝐀𝐀 𝐀', 1],
+	['x', 'x½ x² x5', 2]
 ];
 
 const CASE: Case[] = [
@@ -45,7 +56,19 @@ const CASE: Case[] = [
 	['σ', 'Σ σ ς', 3],
 	['ß', 'ss SS ß ẞ', 2],
 	['i', 'I i İ ı', 2],
-	['straße', 'STRASSE Straße', 1]
+	['straße', 'STRASSE Straße', 1],
+	['kırmızı', 'KIRMIZI', 0],
+	['İstanbul', 'istanbul', 0],
+	['istanbul', 'İSTANBUL', 0],
+	['ılık', 'Ilık ILIK ılık', 1],
+	['I', 'ı', 0],
+	['i', 'İ', 0],
+	['ı', 'ı I i', 1],
+	['İ', 'İ i I', 1],
+	['ISTANBUL', 'istanbul', 1],
+	['𐐀', '𐐨', 1],
+	['ſ', 's S', 2],
+	['k', 'K K', 2]
 ];
 
 const LITERAL: Case[] = [
@@ -85,5 +108,22 @@ describe('word engine', () => {
 		const expected = ALL.map(([, , count]) => count);
 		expect(countOnNode(ALL)).toEqual(expected);
 		expect(countOnNode(ALL, { LANG: 'tr_TR.UTF-8', LC_ALL: 'tr_TR.UTF-8' })).toEqual(expected);
+	});
+});
+
+describe('word engine on long input', () => {
+	test('scans a single word of 5,000,000 code points under Bun and on Node', () => {
+		const word = createWordEngine();
+		const long = 'ж'.repeat(5_000_000);
+		return word(`${long} ж`, 'ж').then((count) => {
+			expect(count).toBe(1);
+			const out = runNode(
+				[
+					"import { createWordEngine } from '{{dist}}src/engines/word.js';",
+					"console.log(await createWordEngine()('ж'.repeat(5000000) + ' ж', 'ж'));"
+				].join('\n')
+			);
+			expect(out).toBe('1');
+		});
 	});
 });

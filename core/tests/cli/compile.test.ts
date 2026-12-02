@@ -374,7 +374,7 @@ describe('compile prompts', () => {
 		const readme = flat(readFileSync(new URL('../../../README.md', import.meta.url), 'utf8'));
 		const guide = flat(readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8'));
 		const prompt = flat(toCompilePrompt('no-todo', RULE));
-		expect(COUNT_RULES).toHaveLength(7);
+		expect(COUNT_RULES).toHaveLength(9);
 		for (const rule of COUNT_RULES) {
 			expect(prompt).toContain(flat(rule));
 			expect(readme).toContain(flat(rule));

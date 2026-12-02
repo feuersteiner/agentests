@@ -113,12 +113,14 @@ export const COUNT_EXAMPLE = [
 /** The counting rules, word for word as the README and `core/AGENTS.md` state them. */
 export const COUNT_RULES = [
 	'A line ends at `\\n`, `\\r\\n` or a lone `\\r`, and a final line ending adds no line.',
-	"A word is a run of letters, marks, digits and connectors such as `_`, of any script, joined across one apostrophe (`'` or `’`) between them or one `.` or `,` between digits; any other character ends it, a colon or a hyphen included, and a run in a script written without spaces is one word.",
-	'A char is a code point, except that line endings, marks such as accents and variation selectors, emoji skin-tone modifiers, tag characters and the byte order mark add none, a zero-width joiner joins the code point after it to the char before it, and two regional indicators (a flag) are one char.',
-	'A `word` matches whole, with no letter, mark, digit or connector of any script right before or after it, in any case under Unicode simple case folding (`É` matches `é`, `Σ` matches `σ` and `ς`, `ß` does not match `ss`), its spaces and other characters as written.',
+	'A word character is a letter, a mark, a decimal digit or connector punctuation such as `_` (Unicode categories `L`, `M`, `Nd` and `Pc`), of any script; a number that is not a decimal digit, such as `½`, `²` or `Ⅻ`, is not one.',
+	"A word is a run of word characters, joined across one apostrophe (`'` or `’`) between two word characters or one `.` or `,` between two decimal digits; any other code point ends it, a colon or a hyphen included, and a run in a script written without spaces is one word.",
+	'A char is a code point, except that these add none: a line ending (`\\n` or `\\r`), a mark (category `M`, such as an accent or a variation selector), an emoji skin-tone modifier (U+1F3FB to U+1F3FF), a tag character (U+E0001 to U+E007F), the byte order mark (U+FEFF), a zero-width joiner (U+200D), the code point right after a zero-width joiner when a char comes before the joiner on its line, and a regional indicator (U+1F1E6 to U+1F1FF) right after a regional indicator that began a char, the two making one char (a flag).',
+	"A `word` matches where its code points, case-folded, equal the text's, with no word character right before or after it, its spaces and other code points as written; matches never overlap, each found from the left after the one before.",
+	"To case-fold a code point, map it to upper case, then that to lower case, with JavaScript's locale-free `toUpperCase` and `toLowerCase`, a step that would give more than one code point leaving it as it was; `İ` and `ı` fold only to themselves. So `É` matches `é`, `Σ` matches `σ` and `ς`, `I` matches `i`, `ß` does not match `ss`, and `İ` and `ı` match only themselves.",
 	'A `pattern` is a regular expression in the dialect of `grep`, case-sensitive, matched as written.',
 	'Each item of a list is counted on its own and the counts are added, so text two items both match counts once for each.',
-	"Letters, marks, digits, connectors and case pairs come from the runtime's Unicode tables, so a code point assigned in a Unicode version newer than the runtime knows can count differently, and a char is not always what a reader sees as one, as in decomposed Hangul or an Indic conjunct."
+	"Categories and case mappings come from the runtime's Unicode tables, so a code point assigned in a Unicode version newer than the runtime knows can count differently, and a char is not always what a reader sees as one, as in decomposed Hangul or an Indic conjunct."
 ];
 
 /** How an assertion with a `count` judges, what each unit counts, and when to write one. */
