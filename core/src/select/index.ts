@@ -15,10 +15,10 @@ interface Marker {
 /**
  * The ignore marker of the Test `id`, `ignore-agentests-<id>`, matched as text anywhere in a file,
  * whatever comment syntax, if any, holds it: the tool parses no language. Matched as written, case
- * included, and whole: no ASCII letter, digit, or underscore right before or after it, with or
- * without one hyphen between, so the marker of `brand` does not match inside
- * `ignore-agentests-brand-voice` or `no-ignore-agentests-brand`, while `<!--ignore-agentests-brand-->`
- * still holds it. A loaded Test id is lowercase kebab-case, never with two hyphens in a row or a
+ * included, and whole: no letter `a` to `z` or `A` to `Z`, digit `0` to `9`, or underscore right
+ * before or after it, with or without one hyphen between, so the marker of `brand` does not match
+ * inside `ignore-agentests-brand-voice` or `no-ignore-agentests-brand`, while
+ * `<!--ignore-agentests-brand-->` still holds it. A loaded Test id is lowercase kebab-case, never with two hyphens in a row or a
  * final one, so the marker of a longer id always goes on with a hyphen and a letter or digit. The
  * id is escaped, so a library caller's id is matched as written too, whatever characters it holds.
  */
