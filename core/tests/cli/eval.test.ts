@@ -510,17 +510,27 @@ describe('agentests eval --verbose', () => {
 			answers
 		);
 
-	test('without it, prints exactly the mismatch and the count line, the same bytes whether the model answers in request order or out of it', async () => {
-		for (const answers of [undefined, usage, undefined, usage]) {
+	/** Each eval's name and how the model answers it: in request order, or out of it; each one twice. */
+	const ORDERS: [string, typeof usage | undefined][] = [
+		['in request order', undefined],
+		['out of request order', usage],
+		['in request order, a second time', undefined],
+		['out of request order, a second time', usage]
+	];
+
+	test.each(ORDERS)(
+		'without it, prints exactly the mismatch and the count line, the same bytes on every eval: %s',
+		async (_, answers) => {
 			const result = await evalWith(['eval'], answers);
 			expect(result.stdout).toBe(`${RESULTS.join('\n')}\n`);
 			expect(result.stderr).toBe('');
 			expect(result.exitCode).toBe(1);
 		}
-	});
+	);
 
-	test('with it, prints the progress lines the eval printed before the flag, then the same result lines, with the same exit code', async () => {
-		for (const answers of [undefined, usage]) {
+	test.each(ORDERS.slice(0, 2))(
+		'with it, prints the progress lines the eval printed before the flag, then the same result lines, with the same exit code: %s',
+		async (_, answers) => {
 			const result = await evalWith(['eval', '--verbose'], answers);
 			expect(result.lines.slice(-RESULTS.length)).toEqual(RESULTS);
 			expect(result.lines.slice(0, 15)).toEqual(PROGRESS.slice(0, 15));
@@ -528,7 +538,7 @@ describe('agentests eval --verbose', () => {
 			expect(result.stderr).toBe('');
 			expect(result.exitCode).toBe(1);
 		}
-	});
+	);
 
 	test('with --report, the Report line still comes last', async () => {
 		const result = await evalWith(['eval', '--verbose', '--report'], usage);

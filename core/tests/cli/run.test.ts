@@ -961,17 +961,27 @@ describe('agentests run --verbose', () => {
 			answers
 		);
 
-	test('without it, prints exactly the finding lines, the same bytes whether the model answers in request order or out of it', async () => {
-		for (const answers of [undefined, usage, undefined, usage]) {
+	/** Each run's name and how the model answers it: in request order, or out of it; each one twice. */
+	const ORDERS: [string, typeof usage | undefined][] = [
+		['in request order', undefined],
+		['out of request order', usage],
+		['in request order, a second time', undefined],
+		['out of request order, a second time', usage]
+	];
+
+	test.each(ORDERS)(
+		'without it, prints exactly the finding lines, the same bytes on every run: %s',
+		async (_, answers) => {
 			const result = await runWith(['run'], answers);
 			expect(result.stdout).toBe(`${FINDINGS.join('\n')}\n`);
 			expect(result.stderr).toBe('');
 			expect(result.exitCode).toBe(1);
 		}
-	});
+	);
 
-	test('with it, prints the progress lines the run printed before the flag, then the same finding lines, with the same exit code', async () => {
-		for (const answers of [undefined, usage]) {
+	test.each(ORDERS.slice(0, 2))(
+		'with it, prints the progress lines the run printed before the flag, then the same finding lines, with the same exit code: %s',
+		async (_, answers) => {
 			const result = await runWith(['run', '--verbose'], answers);
 			expect(result.lines.slice(-FINDINGS.length)).toEqual(FINDINGS);
 			expect(result.lines.slice(0, 10)).toEqual(PROGRESS.slice(0, 10));
@@ -979,7 +989,7 @@ describe('agentests run --verbose', () => {
 			expect(result.stderr).toBe('');
 			expect(result.exitCode).toBe(1);
 		}
-	});
+	);
 
 	test('with --report, the Report line still comes last', async () => {
 		const result = await runWith(['run', '--verbose', '--report'], usage);
