@@ -223,3 +223,5 @@ so there or on Discord before you start.
 ## License
 
 [MIT](LICENSE).
+
+Built by [@feuersteiner](https://github.com/feuersteiner) with [@mlgxiii](https://github.com/mlgxiii).
