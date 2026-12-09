@@ -1,69 +1,17 @@
 {
-	"name": "agentests",
-	"version": "1.0.1",
-	"description": "Linting for intelligence: plain-language rules compiled into engineered checks and proved on your own evals.",
-	"keywords": [
-		"ai-native",
-		"ai-native-business",
-		"ai-agents",
-		"coding-agents",
-		"agentic-coding",
-		"agentic-workflows",
-		"business-rules",
-		"rules-as-code",
-		"natural-language",
-		"testing",
-		"automated-testing",
-		"regression-testing",
-		"code-quality",
-		"linting",
-		"continuous-integration",
-		"ci-cd",
-		"developer-tools",
-		"typescript"
-	],
-	"license": "MIT",
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/feuersteiner/agentests.git",
-		"directory": "core"
-	},
-	"bin": {
-		"agentests": "./dist/cli/index.js"
-	},
-	"exports": {
-		".": {
-			"types": "./dist/index.d.ts",
-			"default": "./dist/index.js"
-		},
-		"./types": {
-			"types": "./dist/types.d.ts",
-			"default": "./dist/types.js"
-		}
-	},
-	"files": [
-		"dist",
-		"README.md",
-		"LICENSE"
-	],
+	"name": "core",
+	"module": "index.ts",
 	"type": "module",
-	"engines": {
-		"node": ">=22"
-	},
-	"scripts": {
-		"build": "rm -rf dist && tsc -p tsconfig.build.json",
-		"check": "tsc --noEmit",
-		"test": "bun run build && bun test --pass-with-no-tests"
-	},
+	"private": true,
 	"devDependencies": {
 		"@types/bun": "latest"
 	},
+	"peerDependencies": {
+		"typescript": "^5"
+	},
 	"dependencies": {
-		"@ai-sdk/anthropic": "4.0.96",
-		"@ai-sdk/openai": "4.0.108",
-		"@ai-sdk/typesafe-ai": "3.0.33",
-		"ai": "7.0.162",
 		"clinguini": "^1.0.1",
+		"judgy": "^1.0.1",
 		"minimatch": "11.0.4",
 		"yaml": "2.9.1",
 		"zod": "^4.6.7"
