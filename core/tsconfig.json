@@ -21,6 +21,9 @@
 		"noUncheckedIndexedAccess": true,
 		"noImplicitOverride": true,
 
+		// simpfs is not published yet: resolve it to the stand-in under mocks/
+		"paths": { "simpfs": ["./mocks/simpfs/index.ts"] },
+
 		// Some stricter flags (disabled by default)
 		"noUnusedLocals": false,
 		"noUnusedParameters": false,
