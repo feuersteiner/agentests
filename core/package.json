@@ -1,0 +1,14 @@
+{
+	"name": "agentests",
+	"version": "2.0.0-0",
+	"private": true,
+	"type": "module",
+	"module": "index.ts",
+	"scripts": {
+		"build": "tsc --noEmit false --rewriteRelativeImportExtensions --declaration --outDir dist",
+		"check": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@types/bun": "latest"
+	}
+}
