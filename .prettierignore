@@ -14,5 +14,8 @@ bun.lockb
 core/README.md
 core/LICENSE
 
+# Preserve the constitution verbatim
+core/AGENTS.md
+
 # Model accuracy fixture samples, with deliberate violations
 core/tests/models/.agents/
