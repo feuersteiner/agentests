@@ -13,8 +13,8 @@ Both selectors and assertions can require a model.
 ## Example
 
 ```text
-refunds   Refund requests   text   1 assertion    model required
-reports   Monthly reports   dir    2 assertions   local only
+refunds   Refund requests   text        1 assertion    model required
+reports   Monthly reports   directory   2 assertions   local only
 ```
 
 Use the ID from the first column with [select](../select/AGENTS.md) or [run](../run/AGENTS.md).

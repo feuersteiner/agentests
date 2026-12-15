@@ -15,7 +15,8 @@ It applies the same [selection rules](../select/AGENTS.md) as `select`.
 When nothing matches, no assertions run.
 
 The [gate](../../src/gate/AGENTS.md) combines assertion results for each source.
-A completed evaluation returns `flag`, `warn` or `clear`.
+A result with status `complete` has an outcome of `flag`, `warn` or `clear`.
+A result with status `incomplete` retains evidence and has no outcome.
 By default, `flag` takes precedence over `warn`, and `warn` over `clear`.
 The user decides what a flag means.
 

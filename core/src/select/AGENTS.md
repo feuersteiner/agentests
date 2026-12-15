@@ -1,6 +1,6 @@
 # Select sources
 
-Start with sources matching the test's [target](../metadata/AGENTS.md) and [scope](../../cli/AGENTS.md#scope).
+Start with sources matching the test's [target](../load/metadata/AGENTS.md) and [scope](../../cli/AGENTS.md#scope).
 By default, include changed sources and mark every ancestor through the project root.
 Directory assertions inspect the entire selected tree.
 Omitting `select` keeps every eligible source.

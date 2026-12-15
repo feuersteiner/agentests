@@ -1,6 +1,6 @@
 # Check directory structure
 
-Requires target: dir. No model.
+Requires target: directory. No model.
 Inspects the entire selected directory tree.
 Globs are relative to the selected directory.
 A trailing slash denotes a directory.

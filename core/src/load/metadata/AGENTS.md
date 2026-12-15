@@ -16,8 +16,7 @@ All selectors and assertions operate on that kind of source.
 
 ### Available targets follow simpfs
 
-- file: any file, regardless of type
-- dir: a directory and its contents
+- directory: a directory and its contents
 - text: text files only
 - image: images only
 - binary: other binary files

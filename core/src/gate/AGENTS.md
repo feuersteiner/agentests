@@ -31,6 +31,7 @@ All assertion findings remain available regardless of the gate.
 
 ## Execution errors
 
+Execution status is `complete` or `incomplete`. Only a completed gate has an outcome.
 An incomplete referenced assertion makes the gate incomplete.
 Never infer an outcome from an execution error.
 Preserve every completed finding.

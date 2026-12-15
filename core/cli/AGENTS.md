@@ -17,7 +17,7 @@ model:
   provider: luna
 ```
 
-A test can override the default with its own [model definition](../src/metadata/AGENTS.md).
+A test can override the default with its own [model definition](../src/load/metadata/AGENTS.md).
 Keep credentials in environment variables.
 Local checks work without a model.
 
